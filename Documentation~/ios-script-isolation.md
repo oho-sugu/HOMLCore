@@ -13,6 +13,8 @@ The [worker protocol prototype](ios-worker-prototype/worker.js) uses a transferr
 
 ## Acceptance on iOS
 
+The [page builder](ios-worker-prototype/build-page.mjs) emits a self-contained UTF-8 HTML page on standard output. The page exposes `homlWorkerHost.open`, `evaluate`, and `close` for a native caller. After an evaluation deadline expires, close that document ID before reopening it. The generated policy denies connections and permits blob scripts for the classic worker. Verify policy inheritance and worker execution in WKWebView before enabling the prototype for external content.
+
 1. Verify ordered scripts, authorized API response delivery, and click-to-model updates on an iOS device.
 2. Use a controlled endpoint and device-side observations to verify that document code cannot contact the network, prompt for permissions, or reach another document's data. Cover the network-capable APIs available in the target WebKit versions, including worker imports and connections.
 3. Run a long-running evaluation and a bounded memory-pressure test. Verify that Unity remains responsive, a neighboring document continues to work or recovers predictably, and the affected document can be disposed and reopened. Record termination and memory behavior on the supported devices.
