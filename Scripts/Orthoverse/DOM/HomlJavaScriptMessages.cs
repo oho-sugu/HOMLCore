@@ -19,7 +19,7 @@ namespace Orthoverse.DOM
     const finite = Number.isFinite;
     const RealPromise = Promise;
     const ApiError = Error;
-    let requests = [];
+    const requests = [];
     let requestBytes = 0;
     let apiRequest = null;
     let pendingApi = null;
@@ -62,7 +62,7 @@ namespace Orthoverse.DOM
         if (requests.length === 0 && apiRequest === null) return '';
         const payload = '{""requests"":[' + join(requests, ',') + '],""apiRequest"":' +
             apiRequest + '}';
-        requests = [];
+        requests.length = 0;
         requestBytes = 0;
         apiRequest = null;
         return payload;
