@@ -34,6 +34,9 @@ namespace Orthoverse.Samples
             </a-scene>";
 
         private Container container;
+#if UNITY_IOS && HOML_EXPERIMENTAL_IOS_WORKER
+        [SerializeField] private TextAsset workerLauncher;
+#endif
 #if UNITY_ANDROID && !UNITY_EDITOR
         private AndroidJavaScriptSandbox sandbox;
 #endif
@@ -71,6 +74,10 @@ namespace Orthoverse.Samples
 
                 sandbox = connected;
                 pendingRuntime = sandbox.CreateRuntime();
+#elif HOML_EXPERIMENTAL_IOS_WORKER
+                if (workerLauncher == null)
+                    throw new InvalidOperationException("Assign the generated HOML Worker launcher to the sample.");
+                pendingRuntime = new HomlJavaScriptWorkerRuntime(new IosWorkerTransport(workerLauncher.text));
 #else
                 pendingRuntime = IosJavaScriptCoreRuntime.CreateForTrustedScripts();
 #endif
