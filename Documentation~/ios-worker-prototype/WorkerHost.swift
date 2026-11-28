@@ -1,5 +1,33 @@
 import WebKit
 
+@available(iOS 15.0, *)
+@MainActor
+private final class LauncherResource: NSObject, WKURLSchemeHandler {
+    static let scheme = "homl-worker"
+    static let address = URL(string: "homl-worker://launcher/index.html")!
+
+    private let html: Data
+
+    init(html: String) {
+        self.html = Data(html.utf8)
+    }
+
+    func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
+        guard task.request.url == Self.address, task.request.httpMethod == "GET" else {
+            task.didFailWithError(URLError(.resourceUnavailable))
+            return
+        }
+
+        let response = URLResponse(url: Self.address, mimeType: "text/html",
+                                   expectedContentLength: html.count, textEncodingName: "utf-8")
+        task.didReceive(response)
+        task.didReceive(html)
+        task.didFinish()
+    }
+
+    func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {}
+}
+
 /// An iOS device-test host for the generated HOML launcher page.
 @available(iOS 15.0, *)
 @MainActor
@@ -20,10 +48,12 @@ final class WorkerHost: NSObject, WKNavigationDelegate {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+        configuration.setURLSchemeHandler(LauncherResource(html: bundledLauncherHTML),
+                                          forURLScheme: LauncherResource.scheme)
         webView = WKWebView(frame: .zero, configuration: configuration)
         super.init()
         webView.navigationDelegate = self
-        initialNavigation = webView.loadHTMLString(bundledLauncherHTML, baseURL: nil)
+        initialNavigation = webView.load(URLRequest(url: LauncherResource.address))
     }
 
     func open(id: String, bootstrap: String, scripts: [String], timeoutMilliseconds: Int) async throws {
@@ -59,7 +89,7 @@ final class WorkerHost: NSObject, WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard allowsInitialNavigation, action.targetFrame?.isMainFrame == true,
-              action.request.url?.absoluteString == "about:blank" else {
+              action.request.url == LauncherResource.address else {
             decisionHandler(.cancel)
             return
         }
