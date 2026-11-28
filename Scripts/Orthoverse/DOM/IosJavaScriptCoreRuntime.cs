@@ -15,6 +15,13 @@ namespace Orthoverse.DOM
         private HomlJavaScriptMessages messages;
         private bool disposed;
 
+        private IosJavaScriptCoreRuntime() { }
+
+        /// <summary>Creates a runtime for scripts whose complete source the host trusts.</summary>
+        /// <remarks>The host must establish trust for every script, including external sources,
+        /// before attaching this runtime. JavaScript can block the Unity main thread.</remarks>
+        public static IosJavaScriptCoreRuntime CreateForTrustedScripts() => new IosJavaScriptCoreRuntime();
+
         public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition) =>
             Start(scripts, setPosition, null);
 

@@ -66,7 +66,7 @@ namespace Orthoverse.Samples
                 sandbox = connected;
                 pendingRuntime = sandbox.CreateRuntime();
 #else
-                pendingRuntime = new IosJavaScriptCoreRuntime();
+                pendingRuntime = IosJavaScriptCoreRuntime.CreateForTrustedScripts();
 #endif
                 var manager = GetComponent<DocumentManager>();
                 manager.ResolvePlacement ??= (_, _, _, _) => new Pose(Vector3.forward * 2, Quaternion.identity);
