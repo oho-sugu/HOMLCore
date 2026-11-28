@@ -17,6 +17,59 @@ namespace Orthoverse.Tests
 {
     public sealed class DocumentTests
     {
+        [Test]
+        public void SchedulerBudgets128SimultaneousDocuments()
+        {
+            const int count = 128;
+            const int limit = 16;
+            var documents = new List<Document>(count);
+            var runtimes = new List<ApiOnlyRuntime>(count);
+            var previousLimit = DocumentManager.MaxScriptDocumentsPerFrame;
+            var previousTimeBudget = DocumentManager.ScriptTimeBudgetPerFrame;
+            var schedulerType = typeof(Document).Assembly.GetType("Orthoverse.DOM.DocumentUpdateScheduler");
+            const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+            var register = schedulerType.GetMethod("Register", flags);
+            try
+            {
+                DocumentManager.MaxScriptDocumentsPerFrame = limit;
+                DocumentManager.ScriptTimeBudgetPerFrame = null;
+                var address = new Uri("https://example.org/budget.homl");
+                for (int i = 0; i < count; i++)
+                {
+                    var document = Parser.getInstance().parse(address, "<script></script>")
+                        .GetAwaiter().GetResult();
+                    documents.Add(document);
+                    var runtime = new ApiOnlyRuntime();
+                    runtimes.Add(runtime);
+                    document.AttachJavaScriptRuntime(runtime);
+                    document.gameObject.SetActive(true);
+                    register.Invoke(null, new object[] { document });
+                }
+
+                var scheduler = schedulerType.GetField("current", flags).GetValue(null);
+                var step = (Func<bool>)Delegate.CreateDelegate(typeof(Func<bool>), scheduler,
+                    schedulerType.GetMethod("MoveNext"));
+                for (int i = 0; i < count / limit; i++)
+                    step();
+                Assert.That(runtimes.TrueForAll(runtime => runtime.Ticks == 1), Is.True);
+
+                const int frames = 128;
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                for (int i = 0; i < frames; i++)
+                    step();
+                watch.Stop();
+                Assert.That(runtimes.TrueForAll(runtime => runtime.Ticks == 1 + frames * limit / count), Is.True);
+                Debug.Log($"HOML scheduler: {count} documents, {limit} updates/frame, {frames} steps in {watch.Elapsed.TotalMilliseconds:F2} ms.");
+            }
+            finally
+            {
+                foreach (var document in documents)
+                    document.Dispose();
+                DocumentManager.MaxScriptDocumentsPerFrame = previousLimit;
+                DocumentManager.ScriptTimeBudgetPerFrame = previousTimeBudget;
+            }
+        }
+
         [TestCase(false, false)]
         [TestCase(true, false)]
         [TestCase(false, true)]
@@ -225,10 +278,11 @@ namespace Orthoverse.Tests
 
         private sealed class ApiOnlyRuntime : IHomlJavaScriptApiRuntime
         {
+            internal int Ticks { get; private set; }
             internal bool Disposed { get; private set; }
             public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition) { }
             public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition, HomlCallApi callApi) { }
-            public void Tick() { }
+            public void Tick() => Ticks++;
             public void Dispose() => Disposed = true;
         }
 
