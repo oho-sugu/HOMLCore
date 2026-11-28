@@ -227,10 +227,10 @@ namespace Orthoverse.DOM.Component
         }
         private void ringGen(ref UnityEngine.Mesh mesh, GameObject go){
             string value;
-            float innerRadius = attrDic.TryGetValue("radiusInner", out value) ? float.Parse(value) : 1f;
-            float outerRadius = attrDic.TryGetValue("radiusOuter", out value) ? float.Parse(value) : 1f;
+            float innerRadius = attrDic.TryGetValue("radiusInner", out value) ? float.Parse(value) : 0.8f;
+            float outerRadius = attrDic.TryGetValue("radiusOuter", out value) ? float.Parse(value) : 1.2f;
             int segmentsTheta = attrDic.TryGetValue("segmentsTheta", out value) ? Mathf.Max(3,int.Parse(value)) : 32;
-            int segmentsPhi = attrDic.TryGetValue("segmentsPhi", out value) ? Mathf.Max(1,int.Parse(value)) : 8;
+            int segmentsPhi = attrDic.TryGetValue("segmentsPhi", out value) ? Mathf.Max(1,int.Parse(value)) : 10;
             float thetaStart = attrDic.TryGetValue("thetaStart", out value) ? float.Parse(value) : 0f;
             float thetaLength = attrDic.TryGetValue("thetaLength", out value) ? float.Parse(value) : 360f;
 
