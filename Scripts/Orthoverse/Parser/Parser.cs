@@ -128,11 +128,17 @@ namespace Orthoverse
                     case "a-asset-item":
                         id = n.GetAttribute("id");
                         if(id != ""){
-                            if(!doc.assetItems.ContainsKey(id)){
+                            if(!doc.AssetSourceUris.ContainsKey(id)){
                                 string src = n.GetAttribute("src");
                                 if(src!=""){
                                     var srcuri = ParseUtil.absoluteUri(doc.uri, src);
                                     if(srcuri != null) {
+                                        if (string.Equals(n.GetAttribute("preload"), "false", StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            doc.AssetSourceUris.Add(id, srcuri);
+                                            break;
+                                        }
+
                                         var data = await downloadData(doc.Resources, srcuri, token);
                                         if (data != null)
                                         {

@@ -48,9 +48,14 @@ namespace Orthoverse.DOM.Component
             if (source.StartsWith("#", StringComparison.Ordinal))
             {
                 modelName = source.Substring(1);
-                if (!document.assetItems.TryGetValue(modelName, out bytes))
-                    throw new InvalidOperationException($"glTF asset '{modelName}' was not loaded.");
                 document.AssetSourceUris.TryGetValue(modelName, out modelUri);
+                if (!document.assetItems.TryGetValue(modelName, out bytes))
+                {
+                    if (modelUri == null)
+                        throw new InvalidOperationException($"glTF asset '{modelName}' was not declared.");
+
+                    bytes = await document.Resources.ReadBytes(modelUri, HomlResourceKind.Asset, token);
+                }
             }
             else
             {

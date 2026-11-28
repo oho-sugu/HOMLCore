@@ -140,8 +140,9 @@ namespace Orthoverse.Tests
             }
         }
 
-        [Test]
-        public void ModelAndItsExternalBufferUseTheSameProvider()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ModelAndItsExternalBufferUseTheSameProvider(bool deferred)
         {
             var host = new GameObject("Model resource provider test");
             try
@@ -153,7 +154,7 @@ namespace Orthoverse.Tests
                 {
                     Assert.That(document, Is.EqualTo(uri));
                     requests.Add((kind, resource));
-                    if (kind == HomlResourceKind.Model)
+                    if (kind == HomlResourceKind.Model || kind == HomlResourceKind.Asset)
                     {
                         const string gltf = @"{ ""asset"": { ""version"": ""2.0"" },
                             ""buffers"": [{ ""uri"": ""mesh.bin"", ""byteLength"": 12 }] }";
@@ -163,18 +164,23 @@ namespace Orthoverse.Tests
                     throw new UnauthorizedAccessException("Model dependency rejected");
                 };
 
-                var document = manager.OpenMarkupAsync(
-                    @"<a-gltf-model id=""model"" src=""assets/model.gltf""></a-gltf-model>", uri)
+                var markup = deferred
+                    ? @"<a-assets><a-asset-item id=""item"" src=""assets/model.gltf"" preload=""false""></a-asset-item></a-assets>
+                        <a-gltf-model id=""model"" src=""#item""></a-gltf-model>"
+                    : @"<a-gltf-model id=""model"" src=""assets/model.gltf""></a-gltf-model>";
+                var document = manager.OpenMarkupAsync(markup, uri)
                     .GetAwaiter().GetResult().GetCurrent();
+                Assert.That(requests, Is.Empty);
                 var entity = document.GetEntityByID("model");
                 LogAssert.Expect(LogType.Exception, new Regex("UnauthorizedAccessException: Model dependency rejected"));
                 entity.event_start.Invoke(entity);
                 Assert.That(requests, Is.EqualTo(new[]
                 {
-                    (HomlResourceKind.Model, new Uri(uri, "assets/model.gltf")),
+                    (deferred ? HomlResourceKind.Asset : HomlResourceKind.Model, new Uri(uri, "assets/model.gltf")),
                     (HomlResourceKind.ModelDependency, new Uri(uri, "assets/mesh.bin"))
                 }));
                 Assert.That(entity.transform.childCount, Is.Zero);
+                Assert.That(document.assetItems, Is.Empty);
             }
             finally
             {
