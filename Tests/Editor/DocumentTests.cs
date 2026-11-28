@@ -3,6 +3,7 @@ using System.Globalization;
 using NUnit.Framework;
 using Orthoverse.DOM;
 using Orthoverse.DOM.Entity;
+using TMPro;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -10,6 +11,31 @@ namespace Orthoverse.Tests
 {
     public sealed class DocumentTests
     {
+        [Test]
+        public void TextPrimitiveMapsLabelAttributesWithoutReplacingEntityTransform()
+        {
+            const string source = @"<a-text id=""label"" value=""A &amp; B"" color=""#0F0""
+                width=""4"" height=""2"" align=""center"" baseline=""bottom"" wrap-count=""20""
+                position=""1 2 3""></a-text>";
+            var document = Parser.getInstance().parse(new Uri("https://example.org/text.homl"), source)
+                .GetAwaiter().GetResult();
+            try
+            {
+                var entity = document.GetEntityByID("label");
+                Assert.That(entity, Is.TypeOf<AText>());
+                Assert.That(entity.transform.localPosition, Is.EqualTo(new Vector3(1, 2, 3)));
+                var label = entity.GetComponentInChildren<TextMeshPro>(true);
+                Assert.That(label.text, Is.EqualTo("A & B"));
+                Assert.That(label.color, Is.EqualTo(Color.green));
+                Assert.That(label.rectTransform.sizeDelta, Is.EqualTo(new Vector2(4, 2)));
+                Assert.That(label.alignment, Is.EqualTo(TextAlignmentOptions.Bottom));
+            }
+            finally
+            {
+                document.Dispose();
+            }
+        }
+
         [Test]
         public void DecimalTransformsAndDimensionsAreIndependentOfDeviceCulture()
         {
