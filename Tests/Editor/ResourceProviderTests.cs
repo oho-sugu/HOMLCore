@@ -218,6 +218,7 @@ namespace Orthoverse.Tests
                         <img id=""logo-alias"" src=""./images/panel.png""></a-assets>
                     <a-image id=""logo-panel"" src=""#logo""></a-image>
                     <a-image id=""panel"" width=""3"" height=""2"" src=""images/panel.png""></a-image>
+                    <a-image id=""variant"" src=""images/panel.png#variant""></a-image>
                     <a-curvedimage id=""copy"" radius=""3"" height=""2"" theta-start=""90"" theta-length=""90""
                         segments-radial=""4"" segments-height=""2"" src=""./images/panel.png""></a-curvedimage>";
                 var document = manager.OpenMarkupAsync(markup, uri).GetAwaiter().GetResult().GetCurrent();
@@ -242,7 +243,14 @@ namespace Orthoverse.Tests
                 Assert.That(logo.GetComponent<MeshRenderer>().sharedMaterial.mainTexture, Is.SameAs(document.textures["logo"]));
                 Assert.That(document.textures["logo"], Is.SameAs(panelMaterial.mainTexture));
                 Assert.That(document.textures["logo-alias"], Is.SameAs(panelMaterial.mainTexture));
-                Assert.That(requests, Is.EqualTo(new[] { new Uri(uri, "images/panel.png") }));
+                var variant = document.GetEntityByID("variant").GetComponent<MeshRenderer>().sharedMaterial.mainTexture;
+                Assert.That(variant, Is.Not.Null);
+                Assert.That(variant, Is.Not.SameAs(panelMaterial.mainTexture));
+                Assert.That(requests.ConvertAll(address => address.AbsoluteUri), Is.EqualTo(new[]
+                {
+                    new Uri(uri, "images/panel.png").AbsoluteUri,
+                    new Uri(uri, "images/panel.png#variant").AbsoluteUri
+                }));
                 var inlineTexture = panelMaterial.mainTexture;
                 document.Dispose();
                 Assert.That(inlineTexture == null, Is.True);

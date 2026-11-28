@@ -50,7 +50,8 @@ namespace Orthoverse.DOM
         internal Dictionary<string, Uri> AssetSourceUris { get; } = new Dictionary<string, Uri>();
         private List<UnityEngine.Object> ownedRenderAssets;
         internal HomlResourceAccess Resources { get; set; }
-        internal Dictionary<Uri, Texture2D> TexturesByUri { get; } = new Dictionary<Uri, Texture2D>();
+        internal Dictionary<string, Texture2D> TexturesByUri { get; } =
+            new Dictionary<string, Texture2D>(StringComparer.Ordinal);
         internal UnityEngine.Material StandardMaterialTemplate { get; set; }
         internal UnityEngine.Material FlatMaterialTemplate { get; set; }
 

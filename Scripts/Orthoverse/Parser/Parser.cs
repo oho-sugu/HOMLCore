@@ -28,13 +28,14 @@ namespace Orthoverse
 
         private static async UniTask<Texture2D> LoadTexture(Document document, Uri uri, CancellationToken token)
         {
-            if (document.TexturesByUri.TryGetValue(uri, out var existing))
+            var address = uri.AbsoluteUri;
+            if (document.TexturesByUri.TryGetValue(address, out var existing))
                 return existing;
 
             try
             {
                 var texture = await document.Resources.ReadTexture(uri, token);
-                document.TexturesByUri.Add(uri, texture);
+                document.TexturesByUri.Add(address, texture);
                 return texture;
             }
             catch (UnityWebRequestException error)
