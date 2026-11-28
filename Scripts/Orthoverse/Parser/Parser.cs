@@ -90,6 +90,7 @@ namespace Orthoverse
             HomlMarkup markup, Document doc, CancellationToken token)
         {
             var scripts = new string[markup.JavaScript.Count];
+            Dictionary<string, string> externalScripts = null;
             for (var i = 0; i < scripts.Length; i++)
             {
                 var script = markup.JavaScript[i];
@@ -102,7 +103,14 @@ namespace Orthoverse
                 if (script.Source.Length == 0 || !Uri.TryCreate(doc.uri, script.Source, out var uri))
                     throw new FormatException("The external JavaScript source URI is invalid.");
 
-                scripts[i] = await doc.Resources.ReadJavaScript(uri, token);
+                externalScripts ??= new Dictionary<string, string>(StringComparer.Ordinal);
+                var address = uri.AbsoluteUri;
+                if (!externalScripts.TryGetValue(address, out var text))
+                {
+                    text = await doc.Resources.ReadJavaScript(uri, token);
+                    externalScripts.Add(address, text);
+                }
+                scripts[i] = text;
             }
             doc.SetJavaScriptSource(scripts);
 
