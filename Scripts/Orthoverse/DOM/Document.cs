@@ -276,7 +276,7 @@ namespace Orthoverse.DOM
                 return false;
 
             var entity = GetEntityByID(id);
-            if (entity == null || allowPositionChange?.Invoke(id) != true ||
+            if (entity == null || !IsSceneChangeAuthorized(allowPositionChange, id) ||
                 javaScriptRuntime != runtime || !CanRunScripts || entity == null)
                 return false;
 
@@ -349,12 +349,25 @@ namespace Orthoverse.DOM
                 return false;
 
             var entity = GetEntityByID(id);
-            if (entity == null || allowVisibilityChange?.Invoke(id) != true ||
+            if (entity == null || !IsSceneChangeAuthorized(allowVisibilityChange, id) ||
                 javaScriptRuntime != runtime || !CanRunScripts || entity == null)
                 return false;
 
             entity.gameObject.SetActive(visible);
             return true;
+        }
+
+        private bool IsSceneChangeAuthorized(Func<string, bool> policy, string id)
+        {
+            try
+            {
+                return policy?.Invoke(id) == true;
+            }
+            catch (Exception error)
+            {
+                Debug.LogException(error, this);
+                return false;
+            }
         }
 
         private void ReleaseJavaScript()

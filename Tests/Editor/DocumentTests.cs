@@ -253,13 +253,20 @@ namespace Orthoverse.Tests
             try
             {
                 var runtime = new SceneRuntime();
-                document.AttachJavaScriptRuntime(runtime, authorizePosition: id => id == "box");
+                var failPolicy = true;
+                document.AttachJavaScriptRuntime(runtime, authorizePosition: id => failPolicy
+                    ? throw new InvalidOperationException("Position policy failed.")
+                    : id == "box");
                 document.gameObject.SetActive(true);
                 const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
                 var tick = typeof(Document).GetMethod("TickScheduledWork", flags);
                 var dirty = typeof(Document).GetField("boundsNeedRefresh", flags);
                 tick.Invoke(document, new object[] { 0d });
 
+                LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("Position policy failed"));
+                Assert.That(runtime.SetPosition("box", 1, 0, 0), Is.False);
+                Assert.That(document.GetEntityByID("box").transform.localPosition.x, Is.Zero);
+                failPolicy = false;
                 Assert.That(runtime.SetPosition("box", 0, 0, 0), Is.True);
                 Assert.That(dirty.GetValue(document), Is.False);
                 Assert.That(runtime.SetPosition("box", 0.000001f, 0, 0), Is.True);
