@@ -126,6 +126,7 @@ namespace Orthoverse
                 doc.addScript(script);
             }
 
+            doc.SetJavaScriptSource(markup.JavaScript);
             token.ThrowIfCancellationRequested();
             doc.init(parseRecurse(markup.Roots, doc, doc.transform), source);
         }

@@ -9,12 +9,14 @@ namespace Orthoverse
         public IReadOnlyList<HomlElement> Roots { get; }
         public IReadOnlyList<HomlElement> Assets { get; }
         public IReadOnlyList<string> LuaScripts { get; }
+        public IReadOnlyList<string> JavaScript { get; }
 
-        private HomlMarkup(List<HomlElement> roots, List<HomlElement> assets, List<string> scripts)
+        private HomlMarkup(List<HomlElement> roots, List<HomlElement> assets, List<string> luaScripts, List<string> javaScript)
         {
             Roots = roots.AsReadOnly();
             Assets = assets.AsReadOnly();
-            LuaScripts = scripts.AsReadOnly();
+            LuaScripts = luaScripts.AsReadOnly();
+            JavaScript = javaScript.AsReadOnly();
         }
 
         public static HomlMarkup Parse(string source)
@@ -25,13 +27,14 @@ namespace Orthoverse
             var html = new HtmlDocument();
             html.LoadHtml(source);
             var assets = new List<HomlElement>();
-            var scripts = new List<string>();
-            var roots = ReadElements(html.DocumentNode, assets, scripts);
-            return new HomlMarkup(roots, assets, scripts);
+            var luaScripts = new List<string>();
+            var javaScript = new List<string>();
+            var roots = ReadElements(html.DocumentNode, assets, luaScripts, javaScript);
+            return new HomlMarkup(roots, assets, luaScripts, javaScript);
         }
 
         private static List<HomlElement> ReadElements(
-            HtmlNode parent, List<HomlElement> assets, List<string> scripts)
+            HtmlNode parent, List<HomlElement> assets, List<string> luaScripts, List<string> javaScript)
         {
             var elements = new List<HomlElement>();
             foreach (var node in parent.ChildNodes)
@@ -39,8 +42,14 @@ namespace Orthoverse
                 if (node.NodeType != HtmlNodeType.Element)
                     continue;
 
-                if (node.Name == "script" && node.GetAttributeValue("type", "") == "text/lua")
-                    scripts.Add(node.InnerText);
+                if (node.Name == "script" && node.Attributes["src"] == null)
+                {
+                    var type = node.GetAttributeValue("type", "").Trim().ToLowerInvariant();
+                    if (type == "text/lua")
+                        luaScripts.Add(node.InnerText);
+                    else if (type == "" || type == "text/javascript" || type == "application/javascript")
+                        javaScript.Add(node.InnerText);
+                }
 
                 var attributes = new List<KeyValuePair<string, string>>(node.Attributes.Count);
                 foreach (var attribute in node.Attributes)
@@ -50,7 +59,7 @@ namespace Orthoverse
                     node.Name,
                     node.Name == "title" ? node.InnerHtml : "",
                     attributes,
-                    ReadElements(node, assets, scripts));
+                    ReadElements(node, assets, luaScripts, javaScript));
                 if (parent.Name == "a-assets")
                     assets.Add(element);
 

@@ -23,6 +23,12 @@ namespace Orthoverse.DOM
         public Uri uri;
         private string script;
         private LegacyLuaRuntime luaRuntime;
+        private IReadOnlyList<string> javaScriptSource = Array.Empty<string>();
+        private IHomlJavaScriptRuntime javaScriptRuntime;
+        private Func<string, bool> allowPositionChange;
+        private bool javaScriptStarted;
+        private bool boundsNeedRefresh;
+        private bool disposed;
         private bool scriptsPaused;
         private double scriptUpdateInterval;
         private double nextScriptUpdate;
@@ -127,7 +133,82 @@ namespace Orthoverse.DOM
                 luaRuntime ??= new LegacyLuaRuntime(this, script);
         }
 
-        /// <summary>Pauses or throttles Lua start/update callbacks. Input callbacks are dispatched separately.</summary>
+        internal void SetJavaScriptSource(IReadOnlyList<string> scripts) => javaScriptSource = scripts;
+
+        public bool HasJavaScript => javaScriptSource.Count > 0;
+
+        /// <summary>Transfers ownership of a fresh runtime to this document.</summary>
+        /// <remarks>The policy is evaluated for each position change. A null policy denies all changes.</remarks>
+        [MoonSharpHidden]
+        public void AttachJavaScriptRuntime(IHomlJavaScriptRuntime runtime, Func<string, bool> authorizePosition = null)
+        {
+            if (runtime == null)
+                throw new ArgumentNullException(nameof(runtime));
+            if (disposed || !HasJavaScript || javaScriptRuntime != null)
+                throw new InvalidOperationException("A JavaScript runtime cannot be attached to this document.");
+
+            javaScriptRuntime = runtime;
+            allowPositionChange = authorizePosition;
+        }
+
+        private void TickJavaScript()
+        {
+            var runtime = javaScriptRuntime;
+            if (runtime == null)
+                return;
+
+            try
+            {
+                if (!javaScriptStarted)
+                {
+                    javaScriptStarted = true;
+                    runtime.Start(javaScriptSource, (id, x, y, z) => TrySetPosition(runtime, id, x, y, z));
+                }
+
+                if (javaScriptRuntime == runtime && !scriptsPaused && isActiveAndEnabled)
+                    runtime.Tick();
+            }
+            catch (Exception error)
+            {
+                Debug.LogException(error, this);
+                ReleaseJavaScript();
+            }
+        }
+
+        private bool TrySetPosition(IHomlJavaScriptRuntime runtime, string id, float x, float y, float z)
+        {
+            if (javaScriptRuntime != runtime || scriptsPaused || !isActiveAndEnabled ||
+                string.IsNullOrEmpty(id) || !float.IsFinite(x) || !float.IsFinite(y) || !float.IsFinite(z))
+                return false;
+
+            var entity = GetEntityByID(id);
+            if (entity == null || allowPositionChange?.Invoke(id) != true ||
+                javaScriptRuntime != runtime || scriptsPaused || !isActiveAndEnabled || entity == null)
+                return false;
+
+            entity.transform.localPosition = new Vector3(x, y, z);
+            boundsNeedRefresh = !boundsGiven && documentCollider != null;
+            return true;
+        }
+
+        private void ReleaseJavaScript()
+        {
+            var runtime = javaScriptRuntime;
+            javaScriptRuntime = null;
+            allowPositionChange = null;
+            javaScriptStarted = false;
+            try
+            {
+                runtime?.Dispose();
+            }
+            catch (Exception error)
+            {
+                Debug.LogException(error, this);
+            }
+        }
+
+
+        /// <summary>Pauses or throttles scheduled script callbacks. Legacy Lua input callbacks are dispatched separately.</summary>
         [MoonSharpHidden]
         public void SetScriptSchedule(bool paused, double updateIntervalSeconds = 0)
         {
@@ -143,7 +224,13 @@ namespace Orthoverse.DOM
         [MoonSharpHidden]
         private void Update()
         {
-            if (luaRuntime == null || scriptsPaused)
+            if (boundsNeedRefresh)
+            {
+                boundsNeedRefresh = false;
+                resetBoxCollider();
+            }
+
+            if ((luaRuntime == null && javaScriptRuntime == null) || scriptsPaused)
                 return;
 
             var now = Time.unscaledTimeAsDouble;
@@ -153,26 +240,36 @@ namespace Orthoverse.DOM
             nextScriptUpdate = now + scriptUpdateInterval;
             try
             {
-                luaRuntime.Tick();
+                luaRuntime?.Tick();
             }
             catch (Exception error)
             {
                 Debug.LogException(error, this);
                 luaRuntime = null;
             }
+
+            if (!scriptsPaused && isActiveAndEnabled)
+                TickJavaScript();
         }
 
         [MoonSharpHidden]
         public void Dispose(){
-            if (this != null)
+            if (this != null && !disposed)
             {
+                disposed = true;
                 gameObject.SetActive(false);
                 luaRuntime = null;
+                ReleaseJavaScript();
                 ReleaseAssets();
                 Destroy(gameObject);
             }
         }
-        private void OnDestroy() => ReleaseAssets();
+        private void OnDestroy()
+        {
+            disposed = true;
+            ReleaseJavaScript();
+            ReleaseAssets();
+        }
 
         private void ReleaseAssets()
         {
