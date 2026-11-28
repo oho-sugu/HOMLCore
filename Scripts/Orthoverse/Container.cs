@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.ObjectModel;
 using System.Collections.Generic;
 using UnityEngine;
@@ -13,6 +13,8 @@ namespace Orthoverse
 
         private LinkedListNode<Document> current;
         private const int MAX_COUNT = 10;
+        private bool proximityPaused;
+        private double proximityUpdateInterval;
 
         public void Awake(){
             documents = new LinkedList<Document>();
@@ -36,17 +38,17 @@ namespace Orthoverse
                 if(current.Next == null){
                     documents.AddLast(d);
                     current = documents.Last;
-                    current.Value.SetActive(true);
+                    ActivateCurrent();
                 } else {
                     documents.AddAfter(current, d);
                     current = current.Next;
-                    current.Value.SetActive(true);
+                    ActivateCurrent();
                     RemoveAfter(current.Next);
                 }
             } else {
                 documents.AddLast(d);
                 current = documents.Last;
-                current.Value.SetActive(true);
+                ActivateCurrent();
             }
 
             if(documents.Count > MAX_COUNT){
@@ -73,16 +75,33 @@ namespace Orthoverse
             if(hasNext()){
                 current.Value.SetActive(false);
                 current = current.Next;
-                current.Value.SetActive(true);
+                ActivateCurrent();
             }
         }
         public void prev(){
             if(hasPrev()){
                 current.Value.SetActive(false);
                 current = current.Previous;
-                current.Value.SetActive(true);
+                ActivateCurrent();
             }
         }
+
+        internal void SetProximityScriptSchedule(bool paused, double interval)
+        {
+            proximityPaused = paused;
+            proximityUpdateInterval = interval;
+            var document = GetCurrent();
+            if (document != null)
+                document.SetProximityScriptSchedule(paused, interval);
+        }
+
+        private void ActivateCurrent()
+        {
+            var document = current.Value;
+            document.SetProximityScriptSchedule(proximityPaused, proximityUpdateInterval);
+            document.SetActive(true);
+        }
+
 
         public Document GetCurrent(){
             if(current != null) return current.Value;
