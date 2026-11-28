@@ -3,6 +3,7 @@ using Cysharp.Threading.Tasks;
 using System.Collections.Generic;
 using UnityEngine;
 using System;
+using Unity.Profiling;
 
 using MoonSharp.Interpreter;
 using MoonSharp.Interpreter.Interop;
@@ -17,6 +18,7 @@ namespace Orthoverse.DOM
     [MoonSharpUserData]
     public class Document : MonoBehaviour
     {
+        private static readonly ProfilerMarker BoundsMarker = new ProfilerMarker("HOML.Document.CollectBounds");
         // private script
         public string title;
         public Uri uri;
@@ -91,6 +93,7 @@ namespace Orthoverse.DOM
             bool hasBounds = boundsGiven;
             if (!boundsGiven)
             {
+                using var sample = BoundsMarker.Auto();
                 bounds = default;
                 CollectBounds(transform, Matrix4x4.identity, ref bounds, ref hasBounds);
             }

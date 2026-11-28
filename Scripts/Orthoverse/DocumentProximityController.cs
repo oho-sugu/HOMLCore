@@ -1,5 +1,6 @@
 using System;
 using Orthoverse.DOM;
+using Unity.Profiling;
 using UnityEngine;
 
 namespace Orthoverse
@@ -10,6 +11,7 @@ namespace Orthoverse
     public sealed class DocumentProximityController : MonoBehaviour
     {
         private const double CheckIntervalSeconds = 0.25;
+        private static readonly ProfilerMarker ProximityMarker = new ProfilerMarker("HOML.DocumentProximity.Check");
 
         private Transform viewpoint;
         private float nearDistanceSquared;
@@ -52,6 +54,7 @@ namespace Orthoverse
                 return;
             nextCheck = now + CheckIntervalSeconds;
 
+            using var sample = ProximityMarker.Auto();
             var viewerPosition = viewpoint.position;
             for (int i = 0; i < transform.childCount; i++)
             {
