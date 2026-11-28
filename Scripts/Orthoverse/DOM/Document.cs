@@ -132,8 +132,10 @@ namespace Orthoverse.DOM
         [MoonSharpHidden]
         public void EnableTrustedLua()
         {
-            if (!string.IsNullOrEmpty(script))
-                luaRuntime ??= new LegacyLuaRuntime(this, script);
+            if (disposed || string.IsNullOrEmpty(script))
+                return;
+            luaRuntime ??= new LegacyLuaRuntime(this, script);
+            RefreshScheduledWork();
         }
 
         internal void SetJavaScriptSource(IReadOnlyList<string> scripts) => javaScriptSource = scripts;
@@ -160,6 +162,7 @@ namespace Orthoverse.DOM
             }
             javaScriptRuntime = runtime;
             allowPositionChange = authorizePosition;
+            RefreshScheduledWork();
         }
 
         private void TickJavaScript()
@@ -204,6 +207,8 @@ namespace Orthoverse.DOM
 
             entity.transform.localPosition = new Vector3(x, y, z);
             boundsNeedRefresh = !boundsGiven && documentCollider != null;
+            if (boundsNeedRefresh)
+                RefreshScheduledWork();
             return true;
         }
 
@@ -246,24 +251,39 @@ namespace Orthoverse.DOM
                 double.IsInfinity(updateIntervalSeconds))
                 throw new ArgumentOutOfRangeException(nameof(updateIntervalSeconds));
 
+            if (scriptsPaused == paused && scriptUpdateInterval == updateIntervalSeconds)
+                return;
+
             scriptsPaused = paused;
             scriptUpdateInterval = updateIntervalSeconds;
             nextScriptUpdate = 0;
+            RefreshScheduledWork();
         }
 
-        [MoonSharpHidden]
-        private void Update()
+        private void OnEnable() => RefreshScheduledWork();
+        private void OnDisable() => DocumentUpdateScheduler.Unregister(this);
+
+        private bool HasScheduledScript => !scriptsPaused && (luaRuntime != null || javaScriptRuntime != null);
+
+        private void RefreshScheduledWork()
+        {
+            if (!disposed && isActiveAndEnabled && (boundsNeedRefresh || HasScheduledScript))
+                DocumentUpdateScheduler.Register(this);
+            else
+                DocumentUpdateScheduler.Unregister(this);
+        }
+
+        internal void TickScheduledWork(double now)
         {
             if (boundsNeedRefresh)
             {
                 boundsNeedRefresh = false;
                 resetBoxCollider();
+                RefreshScheduledWork();
             }
 
-            if ((luaRuntime == null && javaScriptRuntime == null) || scriptsPaused)
+            if (!HasScheduledScript || !isActiveAndEnabled)
                 return;
-
-            var now = Time.unscaledTimeAsDouble;
             if (now < nextScriptUpdate)
                 return;
 
@@ -280,6 +300,8 @@ namespace Orthoverse.DOM
 
             if (!scriptsPaused && isActiveAndEnabled)
                 TickJavaScript();
+            if (!HasScheduledScript && !boundsNeedRefresh)
+                DocumentUpdateScheduler.Unregister(this);
         }
 
         [MoonSharpHidden]
@@ -287,6 +309,7 @@ namespace Orthoverse.DOM
             if (this != null && !disposed)
             {
                 disposed = true;
+                DocumentUpdateScheduler.Unregister(this);
                 gameObject.SetActive(false);
                 luaRuntime = null;
                 ReleaseJavaScript();
@@ -297,6 +320,7 @@ namespace Orthoverse.DOM
         private void OnDestroy()
         {
             disposed = true;
+            DocumentUpdateScheduler.Unregister(this);
             ReleaseJavaScript();
             ReleaseAssets();
         }
