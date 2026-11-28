@@ -36,6 +36,18 @@ final class WorkerHostTests: XCTestCase {
     }
 
     @MainActor
+    func testPageWithoutLauncherInterfaceFailsReadiness() async throws {
+        let host = WorkerHost(bundledLauncherHTML: "<!doctype html><title>Missing launcher</title>")
+        defer { host.shutdown() }
+        do {
+            try await host.waitUntilReady()
+            XCTFail("The launcher should fail without its JavaScript interface.")
+        } catch WorkerHost.HostError.launcherInterfaceMissing {
+            XCTAssertFalse(host.isReady)
+        }
+    }
+
+    @MainActor
     func testHostApiResponseProducesSceneCommand() async throws {
         let host = try await makeReadyHost()
         let bundle = Bundle(for: WorkerHostTests.self)

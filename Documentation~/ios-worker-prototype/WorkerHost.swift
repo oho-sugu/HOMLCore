@@ -32,9 +32,18 @@ private final class LauncherResource: NSObject, WKURLSchemeHandler {
 @available(iOS 15.0, *)
 @MainActor
 final class WorkerHost: NSObject, WKNavigationDelegate {
-    enum HostError: Error {
+    enum HostError: LocalizedError {
         case launcherUnavailable
+        case launcherInterfaceMissing
         case invalidReply
+
+        var errorDescription: String? {
+            switch self {
+            case .launcherUnavailable: return "The HOML Worker launcher is unavailable."
+            case .launcherInterfaceMissing: return "The HOML Worker launcher interface did not initialize."
+            case .invalidReply: return "The HOML Worker launcher returned an invalid reply."
+            }
+        }
     }
 
     private let webView: WKWebView
@@ -127,8 +136,27 @@ final class WorkerHost: NSObject, WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard let initialNavigation, navigation === initialNavigation else { return }
         allowsInitialNavigation = false
-        self.initialNavigation = nil
-        isReady = true
+        Task { @MainActor in
+            do {
+                let available = try await webView.callAsyncJavaScript(
+                    """
+                    const host = globalThis.homlWorkerHost;
+                    return !!host && ['open', 'evaluate', 'close', 'shutdown'].every(
+                        name => typeof host[name] === 'function');
+                    """, arguments: [:], in: nil, contentWorld: .page)
+                guard self.initialNavigation === initialNavigation else { return }
+                guard available as? Bool == true else {
+                    fail(HostError.launcherInterfaceMissing)
+                    return
+                }
+                self.initialNavigation = nil
+                isReady = true
+            } catch {
+                if self.initialNavigation === initialNavigation {
+                    fail(error)
+                }
+            }
+        }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
