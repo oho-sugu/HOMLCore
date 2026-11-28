@@ -9,6 +9,8 @@ Prototype a dedicated Web Worker per active HOML document in an app-controlled `
 - Allow one evaluation in flight per document, with a host-monitored deadline. Test terminating the worker from the launcher after a timeout, dropping replies from the retired worker, and starting a fresh worker only when the host requests it. Verify recovery after WebKit process termination separately. [WebKit loading controls](https://developer.apple.com/documentation/webkit/wkwebview#Managing-the-loading-process)
 - Create workers on demand and measure the cost of concurrent documents before choosing how many can remain live. Verify that pausing scheduled callbacks does not let background work continue beyond the host's intended budget.
 
+The [worker protocol prototype](ios-worker-prototype/worker.js) uses a transferred message port for initialization, scheduled evaluations, and API replies. Run `node Documentation~/ios-worker-prototype/worker.test.cjs` to exercise the protocol with the shared HOML bootstrap in a simulated worker. The simulation covers classic script order and command delivery. The WebKit launcher, policy enforcement, and actual worker lifecycle require iOS verification.
+
 ## Acceptance on iOS
 
 1. Verify ordered scripts, authorized API response delivery, and click-to-model updates on an iOS device.
