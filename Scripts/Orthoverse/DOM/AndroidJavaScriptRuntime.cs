@@ -8,7 +8,7 @@ using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace Orthoverse.DOM
 {
-    internal sealed class AndroidJavaScriptRuntime : IHomlJavaScriptApiRuntime
+    internal sealed class AndroidJavaScriptRuntime : IHomlJavaScriptSceneRuntime
     {
         private readonly AndroidJavaScriptSandbox sandbox;
         private Queue<string> startup;
@@ -27,13 +27,17 @@ namespace Orthoverse.DOM
         public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition) =>
             Start(scripts, setPosition, null);
 
-        public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition, HomlCallApi callApi)
+        public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition, HomlCallApi callApi) =>
+            Start(scripts, setPosition, callApi, null);
+
+        public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition,
+            HomlCallApi callApi, HomlSetVisible setVisible)
         {
             if (disposed || isolate != null)
                 throw new InvalidOperationException("The Android JavaScript runtime cannot be started.");
 
             isolate = sandbox.CreateIsolate();
-            messages = new HomlJavaScriptMessages(setPosition, callApi);
+            messages = new HomlJavaScriptMessages(setPosition, callApi, setVisible);
             startup = new Queue<string>(scripts.Count + 1);
             startup.Enqueue(Bootstrap);
             foreach (var script in scripts)

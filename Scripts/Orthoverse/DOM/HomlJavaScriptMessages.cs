@@ -20,10 +20,16 @@ namespace Orthoverse.DOM
     let apiRequest = null;
     let pendingApi = null;
     let nextApiId = 0;
+    const canQueue = id => typeof id === 'string' && id.length > 0 && id.length <= 128 &&
+        requests.length < 32;
     const setPosition = (id, x, y, z) => {
-        if (typeof id !== 'string' || id.length === 0 || id.length > 128 ||
-            !finite(x) || !finite(y) || !finite(z) || requests.length >= 32) return false;
-        requests[requests.length] = { id, x, y, z };
+        if (!canQueue(id) || !finite(x) || !finite(y) || !finite(z)) return false;
+        requests[requests.length] = { id, operation: 'position', x, y, z };
+        return true;
+    };
+    const setVisible = (id, visible) => {
+        if (!canQueue(id) || typeof visible !== 'boolean') return false;
+        requests[requests.length] = { id, operation: visible ? 'show' : 'hide' };
         return true;
     };
     const callApi = (name, payload = '') => new RealPromise((resolve, reject) => {
@@ -36,7 +42,7 @@ namespace Orthoverse.DOM
         pendingApi = { id, resolve, reject };
         apiRequest = { id, name, payload };
     });
-    Object.defineProperty(globalThis, 'homl', { value: Object.freeze({ setPosition, callApi }) });
+    Object.defineProperty(globalThis, 'homl', { value: Object.freeze({ setPosition, setVisible, callApi }) });
     Object.defineProperty(globalThis, '__homlDrain', { value: () => {
         const payload = stringify({ requests, apiRequest });
         requests = [];
@@ -56,14 +62,17 @@ namespace Orthoverse.DOM
 
         private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         private readonly HomlSetPosition setPosition;
+        private readonly HomlSetVisible setVisible;
         private readonly HomlCallApi callApi;
         private ApiReply apiReply;
         private bool apiPending;
         private bool disposed;
 
-        internal HomlJavaScriptMessages(HomlSetPosition setPosition, HomlCallApi callApi)
+        internal HomlJavaScriptMessages(HomlSetPosition setPosition, HomlCallApi callApi,
+            HomlSetVisible setVisible)
         {
             this.setPosition = setPosition ?? throw new ArgumentNullException(nameof(setPosition));
+            this.setVisible = setVisible;
             this.callApi = callApi;
         }
 
@@ -92,8 +101,21 @@ namespace Orthoverse.DOM
             {
                 if (disposed)
                     return;
-                if (command != null && !string.IsNullOrEmpty(command.id) && command.id.Length <= MaxIdLength)
-                    setPosition(command.id, command.x, command.y, command.z);
+                if (command == null || string.IsNullOrEmpty(command.id) || command.id.Length > MaxIdLength)
+                    continue;
+
+                switch (command.operation)
+                {
+                    case "position":
+                        setPosition(command.id, command.x, command.y, command.z);
+                        break;
+                    case "show":
+                        setVisible?.Invoke(command.id, true);
+                        break;
+                    case "hide":
+                        setVisible?.Invoke(command.id, false);
+                        break;
+                }
             }
 
             if (!disposed && !apiPending && apiReply == null && batch.apiRequest != null)
@@ -149,7 +171,7 @@ namespace Orthoverse.DOM
         [Serializable]
         private sealed class CommandBatch
         {
-            public PositionCommand[] requests = null;
+            public SceneCommand[] requests = null;
             public ApiRequest apiRequest = null;
         }
 
@@ -170,9 +192,10 @@ namespace Orthoverse.DOM
         }
 
         [Serializable]
-        private sealed class PositionCommand
+        private sealed class SceneCommand
         {
             public string id = null;
+            public string operation = null;
             public float x = float.NaN;
             public float y = float.NaN;
             public float z = float.NaN;

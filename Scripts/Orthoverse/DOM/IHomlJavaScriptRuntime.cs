@@ -17,6 +17,9 @@ namespace Orthoverse.DOM
     /// <summary>Requests a new document-local position for the entity identified by ID.</summary>
     public delegate bool HomlSetPosition(string entityId, float x, float y, float z);
 
+    /// <summary>Requests activation or deactivation of a document-local entity subtree.</summary>
+    public delegate bool HomlSetVisible(string entityId, bool visible);
+
     /// <summary>A host operation registered under a name chosen by the host.</summary>
     public delegate UniTask<string> HomlApiOperation(string payload, CancellationToken cancellationToken);
 
@@ -26,5 +29,11 @@ namespace Orthoverse.DOM
     public interface IHomlJavaScriptApiRuntime : IHomlJavaScriptRuntime
     {
         void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition, HomlCallApi callApi);
+    }
+
+    public interface IHomlJavaScriptSceneRuntime : IHomlJavaScriptApiRuntime
+    {
+        void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition,
+            HomlCallApi callApi, HomlSetVisible setVisible);
     }
 }

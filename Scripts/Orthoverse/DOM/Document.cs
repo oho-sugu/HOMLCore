@@ -27,6 +27,7 @@ namespace Orthoverse.DOM
         private IReadOnlyList<string> javaScriptSource = Array.Empty<string>();
         private IHomlJavaScriptRuntime javaScriptRuntime;
         private Func<string, bool> allowPositionChange;
+        private Func<string, bool> allowVisibilityChange;
         private Dictionary<string, HomlApiOperation> apiOperations;
         private bool javaScriptStarted;
         private bool boundsNeedRefresh;
@@ -166,16 +167,20 @@ namespace Orthoverse.DOM
         public bool HasJavaScript => javaScriptSource.Count > 0;
 
         /// <summary>Transfers ownership of a fresh runtime to this document.</summary>
-        /// <remarks>The policy is evaluated for each position change. A null policy denies all changes.</remarks>
+        /// <remarks>Each scene change requires authorization from its corresponding policy.</remarks>
         [MoonSharpHidden]
         public void AttachJavaScriptRuntime(IHomlJavaScriptRuntime runtime,
             Func<string, bool> authorizePosition = null,
-            IReadOnlyDictionary<string, HomlApiOperation> operations = null)
+            IReadOnlyDictionary<string, HomlApiOperation> operations = null,
+            Func<string, bool> authorizeVisibility = null)
         {
             if (runtime == null)
                 throw new ArgumentNullException(nameof(runtime));
             if (disposed || !HasJavaScript || javaScriptRuntime != null)
                 throw new InvalidOperationException("A JavaScript runtime cannot be attached to this document.");
+
+            if (authorizeVisibility != null && !(runtime is IHomlJavaScriptSceneRuntime))
+                throw new NotSupportedException("This JavaScript runtime does not support visibility changes.");
 
             if (operations != null && operations.Count != 0)
             {
@@ -185,6 +190,7 @@ namespace Orthoverse.DOM
             }
             javaScriptRuntime = runtime;
             allowPositionChange = authorizePosition;
+            allowVisibilityChange = authorizeVisibility;
             RefreshScheduledWork();
         }
 
@@ -200,9 +206,12 @@ namespace Orthoverse.DOM
                 {
                     javaScriptStarted = true;
                     HomlSetPosition setPosition = (id, x, y, z) => TrySetPosition(runtime, id, x, y, z);
-                    if (runtime is IHomlJavaScriptApiRuntime apiRuntime)
-                        apiRuntime.Start(javaScriptSource, setPosition,
-                            (name, payload, token) => CallApi(runtime, name, payload, token));
+                    HomlCallApi callApi = (name, payload, token) => CallApi(runtime, name, payload, token);
+                    if (runtime is IHomlJavaScriptSceneRuntime sceneRuntime)
+                        sceneRuntime.Start(javaScriptSource, setPosition, callApi,
+                            (id, visible) => TrySetVisibility(runtime, id, visible));
+                    else if (runtime is IHomlJavaScriptApiRuntime apiRuntime)
+                        apiRuntime.Start(javaScriptSource, setPosition, callApi);
                     else
                         runtime.Start(javaScriptSource, setPosition);
                 }
@@ -245,12 +254,27 @@ namespace Orthoverse.DOM
             return operation(payload, token);
         }
 
+        private bool TrySetVisibility(IHomlJavaScriptRuntime runtime, string id, bool visible)
+        {
+            if (javaScriptRuntime != runtime || ScriptsArePaused || !isActiveAndEnabled ||
+                string.IsNullOrEmpty(id))
+                return false;
+
+            var entity = GetEntityByID(id);
+            if (entity == null || allowVisibilityChange?.Invoke(id) != true ||
+                javaScriptRuntime != runtime || ScriptsArePaused || !isActiveAndEnabled || entity == null)
+                return false;
+
+            entity.gameObject.SetActive(visible);
+            return true;
+        }
 
         private void ReleaseJavaScript()
         {
             var runtime = javaScriptRuntime;
             javaScriptRuntime = null;
             allowPositionChange = null;
+            allowVisibilityChange = null;
             apiOperations = null;
             javaScriptStarted = false;
             try

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
 using NUnit.Framework;
@@ -12,6 +13,58 @@ namespace Orthoverse.Tests
 {
     public sealed class DocumentTests
     {
+        [TestCase(false)]
+        [TestCase(true)]
+        public void JavaScriptVisibilityRequiresAnExplicitPolicy(bool authorize)
+        {
+            const string source = @"<a-entity id=""allowed""><a-entity id=""child""></a-entity></a-entity>
+                <a-entity id=""denied""></a-entity><script>function start() {}</script>";
+            var document = Parser.getInstance().parse(new Uri("https://example.org/visibility.homl"), source)
+                .GetAwaiter().GetResult();
+            try
+            {
+                var runtime = new SceneRuntime();
+                Func<string, bool> policy = authorize ? id => id == "allowed" : null;
+                document.AttachJavaScriptRuntime(runtime, authorizeVisibility: policy);
+                document.gameObject.SetActive(true);
+                var tick = typeof(Document).GetMethod("TickScheduledWork", BindingFlags.Instance | BindingFlags.NonPublic);
+                tick.Invoke(document, new object[] { 0d });
+
+                var child = document.GetEntityByID("child").gameObject;
+                Assert.That(runtime.SetVisible("allowed", false), Is.EqualTo(authorize));
+                Assert.That(child.activeInHierarchy, Is.EqualTo(!authorize));
+                Assert.That(runtime.SetVisible("denied", false), Is.False);
+                Assert.That(document.GetEntityByID("denied").gameObject.activeInHierarchy, Is.True);
+                Assert.That(runtime.SetVisible("allowed", true), Is.EqualTo(authorize));
+                Assert.That(child.activeInHierarchy, Is.True);
+
+                document.SetScriptSchedule(true);
+                Assert.That(runtime.SetVisible("allowed", false), Is.False);
+                Assert.That(child.activeInHierarchy, Is.True);
+            }
+            finally
+            {
+                document.Dispose();
+            }
+        }
+
+        private sealed class SceneRuntime : IHomlJavaScriptSceneRuntime
+        {
+            internal HomlSetVisible SetVisible { get; private set; }
+
+            public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition) =>
+                throw new NotSupportedException();
+
+            public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition, HomlCallApi callApi) =>
+                throw new NotSupportedException();
+
+            public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition,
+                HomlCallApi callApi, HomlSetVisible setVisible) => SetVisible = setVisible;
+
+            public void Tick() { }
+            public void Dispose() { }
+        }
+
         [Test]
         public void TextPrimitiveMapsLabelAttributesWithoutReplacingEntityTransform()
         {

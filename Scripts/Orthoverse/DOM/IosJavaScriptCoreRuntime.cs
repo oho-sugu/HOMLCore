@@ -9,7 +9,7 @@ namespace Orthoverse.DOM
     /// <summary>Runs trusted scripts synchronously in a standalone iOS JavaScriptCore context.</summary>
     /// <remarks>Scripts share the Unity main thread and must return promptly. This adapter
     /// provides no CPU or memory isolation and should only receive trusted scripts.</remarks>
-    public sealed class IosJavaScriptCoreRuntime : IHomlJavaScriptApiRuntime
+    public sealed class IosJavaScriptCoreRuntime : IHomlJavaScriptSceneRuntime
     {
         private IntPtr context;
         private HomlJavaScriptMessages messages;
@@ -18,14 +18,18 @@ namespace Orthoverse.DOM
         public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition) =>
             Start(scripts, setPosition, null);
 
-        public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition, HomlCallApi callApi)
+        public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition, HomlCallApi callApi) =>
+            Start(scripts, setPosition, callApi, null);
+
+        public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition,
+            HomlCallApi callApi, HomlSetVisible setVisible)
         {
             if (disposed || context != IntPtr.Zero)
                 throw new InvalidOperationException("The JavaScript context cannot be started.");
 
             try
             {
-                messages = new HomlJavaScriptMessages(setPosition, callApi);
+                messages = new HomlJavaScriptMessages(setPosition, callApi, setVisible);
                 context = HomlJscCreate();
                 if (context == IntPtr.Zero)
                     throw new InvalidOperationException("Could not create a JavaScriptCore context.");
