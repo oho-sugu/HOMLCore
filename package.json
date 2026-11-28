@@ -3,7 +3,14 @@
   "displayName": "HOML Core",
   "version": "0.2.0",
   "unity": "6000.3",
-  "description": "HOML Core for Orthoverse. Include Parser, Renderer, Lua Scripting, etc.",
+  "description": "Load and display HOML documents in Unity with host-controlled resources, XR interaction, and scripting.",
+  "samples": [
+    {
+      "displayName": "Mobile JavaScript Host",
+      "description": "Run a HOML document and move a scene object using a host-authorized JavaScript API call.",
+      "path": "Samples~/MobileJavaScriptHost"
+    }
+  ],
   "dependencies": {
   }
 }
