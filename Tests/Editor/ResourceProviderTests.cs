@@ -98,8 +98,15 @@ namespace Orthoverse.Tests
 
                     var mesh = entity.GetComponentInChildren<MeshFilter>();
                     Assert.That(mesh, Is.Not.Null);
-                    Assert.That(mesh.sharedMesh.vertexCount, Is.EqualTo(3));
+                    var importedMesh = mesh.sharedMesh;
+                    Assert.That(importedMesh.vertexCount, Is.EqualTo(3));
                     Assert.That(entity.GetComponentInChildren<MeshRenderer>().enabled, Is.True);
+
+                    entity.gameObject.SetActive(false);
+                    yield return null;
+                    entity.gameObject.SetActive(true);
+                    yield return null;
+                    Assert.That(entity.GetComponentInChildren<MeshFilter>().sharedMesh, Is.SameAs(importedMesh));
                     Assert.That(requests.Count, Is.EqualTo(1));
                 }
 
