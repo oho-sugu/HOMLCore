@@ -15,6 +15,34 @@ namespace Orthoverse.Tests
 {
     public sealed class DocumentTests
     {
+        [Test]
+        public void JavaScriptPositionOnlyInvalidatesBoundsForAnActualChange()
+        {
+            const string source = @"<a-box id=""box""></a-box><script>function start() {}</script>";
+            var document = Parser.getInstance().parse(new Uri("https://example.org/position.homl"), source)
+                .GetAwaiter().GetResult();
+            try
+            {
+                var runtime = new SceneRuntime();
+                document.AttachJavaScriptRuntime(runtime, authorizePosition: id => id == "box");
+                document.gameObject.SetActive(true);
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var tick = typeof(Document).GetMethod("TickScheduledWork", flags);
+                var dirty = typeof(Document).GetField("boundsNeedRefresh", flags);
+                tick.Invoke(document, new object[] { 0d });
+
+                Assert.That(runtime.SetPosition("box", 0, 0, 0), Is.True);
+                Assert.That(dirty.GetValue(document), Is.False);
+                Assert.That(runtime.SetPosition("box", 0.000001f, 0, 0), Is.True);
+                Assert.That(document.GetEntityByID("box").transform.localPosition.x, Is.EqualTo(0.000001f));
+                Assert.That(dirty.GetValue(document), Is.True);
+            }
+            finally
+            {
+                document.Dispose();
+            }
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void JavaScriptVisibilityRequiresAnExplicitPolicy(bool authorize)
@@ -111,6 +139,7 @@ namespace Orthoverse.Tests
             private const BindingFlags BridgeMethods = BindingFlags.Instance | BindingFlags.NonPublic;
             private static readonly Type BridgeType = typeof(Document).Assembly.GetType("Orthoverse.DOM.HomlJavaScriptMessages");
             private IDisposable bridge;
+            internal HomlSetPosition SetPosition { get; private set; }
             internal HomlSetVisible SetVisible { get; private set; }
             internal string Completion { get; private set; }
 
@@ -123,6 +152,7 @@ namespace Orthoverse.Tests
             public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition,
                 HomlCallApi callApi, HomlSetVisible setVisible)
             {
+                SetPosition = setPosition;
                 SetVisible = setVisible;
                 bridge = (IDisposable)Activator.CreateInstance(BridgeType, BridgeMethods, null,
                     new object[] { setPosition, callApi, setVisible }, null);

@@ -238,7 +238,12 @@ namespace Orthoverse.DOM
                 javaScriptRuntime != runtime || ScriptsArePaused || !isActiveAndEnabled || entity == null)
                 return false;
 
-            entity.transform.localPosition = new Vector3(x, y, z);
+            var target = new Vector3(x, y, z);
+            var entityTransform = entity.transform;
+            if (entityTransform.localPosition.Equals(target))
+                return true;
+
+            entityTransform.localPosition = target;
             InvalidateBounds();
             return true;
         }
