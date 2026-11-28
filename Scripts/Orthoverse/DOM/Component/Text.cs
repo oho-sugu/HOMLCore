@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -33,9 +33,9 @@ namespace Orthoverse.DOM.Component
         public override void Construct(EntityBase e){
             string value;
             string textValue = attrDic.TryGetValue("value", out textValue) ? textValue : "Hello World";
-            width = attrDic.TryGetValue("width", out value) ? float.Parse(value) : 1f;
-            height = attrDic.TryGetValue("height", out value) ? float.Parse(value) : 1f;
-            float wrapCount = attrDic.TryGetValue("wrapCount", out value) ? float.Parse(value) : 40f;
+            width = attrDic.TryGetValue("width", out value) ? ParseUtil.ParseNumber(value) : 1f;
+            height = attrDic.TryGetValue("height", out value) ? ParseUtil.ParseNumber(value) : 1f;
+            float wrapCount = attrDic.TryGetValue("wrapCount", out value) ? ParseUtil.ParseNumber(value) : 40f;
             string stralign = attrDic.TryGetValue("align", out stralign) ? stralign : "left";
             string strvalign = attrDic.TryGetValue("valign", out strvalign) ? strvalign : "top";
             string strcolor = attrDic.TryGetValue("color", out strcolor) ? strcolor : "#FFFFFF";

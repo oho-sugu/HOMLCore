@@ -45,15 +45,15 @@ namespace Orthoverse.DOM.Component
         public override void Set(string key, string value){
             switch(key){
                 case "x":
-                    position.x = float.Parse(value);
+                    position.x = ParseUtil.ParseNumber(value);
                     parent.gameObject.transform.localPosition = position;
                     break;
                 case "y":
-                    position.y = float.Parse(value);
+                    position.y = ParseUtil.ParseNumber(value);
                     parent.gameObject.transform.localPosition = position;
                     break;
                 case "z":
-                    position.z = float.Parse(value);
+                    position.z = ParseUtil.ParseNumber(value);
                     parent.gameObject.transform.localPosition = position;
                     break;
                 default:

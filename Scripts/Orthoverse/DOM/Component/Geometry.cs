@@ -81,12 +81,12 @@ namespace Orthoverse.DOM.Component
 
         private void boxGen(ref UnityEngine.Mesh mesh, GameObject go){
             string value;
-            float width = attrDic.TryGetValue("width", out value) ? float.Parse(value) : 1f;
-            float height = attrDic.TryGetValue("height", out value) ? float.Parse(value) : 1f;
-            float depth = attrDic.TryGetValue("depth", out value) ? float.Parse(value) : 1f;
-            float segmentWidth = attrDic.TryGetValue("segmentwidth", out value) ? float.Parse(value) : 1f;
-            float segmentHeight = attrDic.TryGetValue("segmentheight", out value) ? float.Parse(value) : 1f;
-            float segmentDepth = attrDic.TryGetValue("segmentdepth", out value) ? float.Parse(value) : 1f;
+            float width = attrDic.TryGetValue("width", out value) ? ParseUtil.ParseNumber(value) : 1f;
+            float height = attrDic.TryGetValue("height", out value) ? ParseUtil.ParseNumber(value) : 1f;
+            float depth = attrDic.TryGetValue("depth", out value) ? ParseUtil.ParseNumber(value) : 1f;
+            float segmentWidth = attrDic.TryGetValue("segmentwidth", out value) ? ParseUtil.ParseNumber(value) : 1f;
+            float segmentHeight = attrDic.TryGetValue("segmentheight", out value) ? ParseUtil.ParseNumber(value) : 1f;
+            float segmentDepth = attrDic.TryGetValue("segmentdepth", out value) ? ParseUtil.ParseNumber(value) : 1f;
 
             BoxGeometry.getVertices(ref mesh, width, height, depth, Mathf.FloorToInt(segmentWidth), Mathf.FloorToInt(segmentHeight), Mathf.FloorToInt(segmentDepth));
 
@@ -101,13 +101,13 @@ namespace Orthoverse.DOM.Component
 
         private void sphereGen(ref UnityEngine.Mesh mesh, GameObject go){
             string value;
-            float radius = attrDic.TryGetValue("radius", out value) ? float.Parse(value) : 1f;
-            float segmentWidth = attrDic.TryGetValue("segmentwidth", out value) ? float.Parse(value) : 18f;
-            float segmentHeight = attrDic.TryGetValue("segmentheight", out value) ? float.Parse(value) : 36f;
-            float phiStart = attrDic.TryGetValue("phistart", out value) ? float.Parse(value) : 0f;
-            float phiLength = attrDic.TryGetValue("philength", out value) ? float.Parse(value) : 360f;
-            float thetaStart = attrDic.TryGetValue("thetastart", out value) ? float.Parse(value) : 0f;
-            float thetaLength = attrDic.TryGetValue("thetalength", out value) ? float.Parse(value) : 360f;
+            float radius = attrDic.TryGetValue("radius", out value) ? ParseUtil.ParseNumber(value) : 1f;
+            float segmentWidth = attrDic.TryGetValue("segmentwidth", out value) ? ParseUtil.ParseNumber(value) : 18f;
+            float segmentHeight = attrDic.TryGetValue("segmentheight", out value) ? ParseUtil.ParseNumber(value) : 36f;
+            float phiStart = attrDic.TryGetValue("phistart", out value) ? ParseUtil.ParseNumber(value) : 0f;
+            float phiLength = attrDic.TryGetValue("philength", out value) ? ParseUtil.ParseNumber(value) : 360f;
+            float thetaStart = attrDic.TryGetValue("thetastart", out value) ? ParseUtil.ParseNumber(value) : 0f;
+            float thetaLength = attrDic.TryGetValue("thetalength", out value) ? ParseUtil.ParseNumber(value) : 360f;
 
             SphereGeometry.getVertices(ref mesh, radius, Mathf.FloorToInt(segmentWidth), Mathf.FloorToInt(segmentHeight),phiStart, phiLength,thetaStart,thetaLength);
 
@@ -131,10 +131,10 @@ namespace Orthoverse.DOM.Component
 
         private void planeGen(ref UnityEngine.Mesh mesh, GameObject go){
             string value;
-            float width = attrDic.TryGetValue("width", out value) ? float.Parse(value) : 1f;
-            float height = attrDic.TryGetValue("height", out value) ? float.Parse(value) : 1f;
-            float segmentWidth = attrDic.TryGetValue("segmentwidth", out value) ? float.Parse(value) : 1f;
-            float segmentHeight = attrDic.TryGetValue("segmentheight", out value) ? float.Parse(value) : 1f;
+            float width = attrDic.TryGetValue("width", out value) ? ParseUtil.ParseNumber(value) : 1f;
+            float height = attrDic.TryGetValue("height", out value) ? ParseUtil.ParseNumber(value) : 1f;
+            float segmentWidth = attrDic.TryGetValue("segmentwidth", out value) ? ParseUtil.ParseNumber(value) : 1f;
+            float segmentHeight = attrDic.TryGetValue("segmentheight", out value) ? ParseUtil.ParseNumber(value) : 1f;
 
             PlaneGeometry.getVertices(ref mesh, width, height, Mathf.FloorToInt(segmentWidth), Mathf.FloorToInt(segmentHeight));
 
@@ -148,13 +148,13 @@ namespace Orthoverse.DOM.Component
         }
         private void cylinderGen(ref UnityEngine.Mesh mesh, GameObject go){
             string value;
-            float radius = attrDic.TryGetValue("radius", out value) ? float.Parse(value) : 1f;
-            float height = attrDic.TryGetValue("height", out value) ? float.Parse(value) : 2f;
-            float segmentsRadial = attrDic.TryGetValue("segmentsRadial", out value) ? float.Parse(value) : 36f;
-            float segmentsHeight = attrDic.TryGetValue("segmentsHeight", out value) ? float.Parse(value) : 18f;
+            float radius = attrDic.TryGetValue("radius", out value) ? ParseUtil.ParseNumber(value) : 1f;
+            float height = attrDic.TryGetValue("height", out value) ? ParseUtil.ParseNumber(value) : 2f;
+            float segmentsRadial = attrDic.TryGetValue("segmentsRadial", out value) ? ParseUtil.ParseNumber(value) : 36f;
+            float segmentsHeight = attrDic.TryGetValue("segmentsHeight", out value) ? ParseUtil.ParseNumber(value) : 18f;
             bool openEnded = attrDic.TryGetValue("openEnded", out value) ? bool.Parse(value) : false;   
-            float thetaStart = attrDic.TryGetValue("thetaStart", out value) ? float.Parse(value) : 0f;
-            float thetaLength = attrDic.TryGetValue("thetaLength", out value) ? float.Parse(value) : 360f;
+            float thetaStart = attrDic.TryGetValue("thetaStart", out value) ? ParseUtil.ParseNumber(value) : 0f;
+            float thetaLength = attrDic.TryGetValue("thetaLength", out value) ? ParseUtil.ParseNumber(value) : 360f;
 
             CylinderGeometry.getVertices(ref mesh, height, openEnded, radius, radius, Mathf.FloorToInt(segmentsRadial), Mathf.FloorToInt(segmentsHeight),thetaStart,thetaLength);
 
@@ -169,14 +169,14 @@ namespace Orthoverse.DOM.Component
         }
         private void coneGen(ref UnityEngine.Mesh mesh, GameObject go){
             string value;
-            float radiusTop = attrDic.TryGetValue("radiusTop", out value) ? float.Parse(value) : 1f;
-            float radiusBottom = attrDic.TryGetValue("radiusBottom", out value) ? float.Parse(value) : 1f;
-            float height = attrDic.TryGetValue("height", out value) ? float.Parse(value) : 2f;
-            float segmentsRadial = attrDic.TryGetValue("segmentsRadial", out value) ? float.Parse(value) : 36f;
-            float segmentsHeight = attrDic.TryGetValue("segmentsHeight", out value) ? float.Parse(value) : 18f;
+            float radiusTop = attrDic.TryGetValue("radiusTop", out value) ? ParseUtil.ParseNumber(value) : 1f;
+            float radiusBottom = attrDic.TryGetValue("radiusBottom", out value) ? ParseUtil.ParseNumber(value) : 1f;
+            float height = attrDic.TryGetValue("height", out value) ? ParseUtil.ParseNumber(value) : 2f;
+            float segmentsRadial = attrDic.TryGetValue("segmentsRadial", out value) ? ParseUtil.ParseNumber(value) : 36f;
+            float segmentsHeight = attrDic.TryGetValue("segmentsHeight", out value) ? ParseUtil.ParseNumber(value) : 18f;
             bool openEnded = attrDic.TryGetValue("openEnded", out value) ? bool.Parse(value) : false;   
-            float thetaStart = attrDic.TryGetValue("thetaStart", out value) ? float.Parse(value) : 0f;
-            float thetaLength = attrDic.TryGetValue("thetaLength", out value) ? float.Parse(value) : 360f;
+            float thetaStart = attrDic.TryGetValue("thetaStart", out value) ? ParseUtil.ParseNumber(value) : 0f;
+            float thetaLength = attrDic.TryGetValue("thetaLength", out value) ? ParseUtil.ParseNumber(value) : 360f;
 
             CylinderGeometry.getVertices(ref mesh, height, openEnded, radiusBottom, radiusTop, Mathf.FloorToInt(segmentsRadial), Mathf.FloorToInt(segmentsHeight),thetaStart,thetaLength);
 
@@ -191,11 +191,11 @@ namespace Orthoverse.DOM.Component
         }
         private void torusGen(ref UnityEngine.Mesh mesh, GameObject go){
             string value;
-            float radius = attrDic.TryGetValue("radius", out value) ? float.Parse(value) : 1f;
-            float radiusTubular = attrDic.TryGetValue("radiusTubular", out value) ? float.Parse(value) : 0.2f;
-            float segmentsRadial = attrDic.TryGetValue("segmentsRadial", out value) ? float.Parse(value) : 36f;
-            float segmentsTubular = attrDic.TryGetValue("segmentsTubular", out value) ? float.Parse(value) : 32f;
-            float arc = attrDic.TryGetValue("arc", out value) ? float.Parse(value) : 360f;
+            float radius = attrDic.TryGetValue("radius", out value) ? ParseUtil.ParseNumber(value) : 1f;
+            float radiusTubular = attrDic.TryGetValue("radiusTubular", out value) ? ParseUtil.ParseNumber(value) : 0.2f;
+            float segmentsRadial = attrDic.TryGetValue("segmentsRadial", out value) ? ParseUtil.ParseNumber(value) : 36f;
+            float segmentsTubular = attrDic.TryGetValue("segmentsTubular", out value) ? ParseUtil.ParseNumber(value) : 32f;
+            float arc = attrDic.TryGetValue("arc", out value) ? ParseUtil.ParseNumber(value) : 360f;
 
             TorusGeometry.getVertices(ref mesh, radius,radiusTubular,Mathf.FloorToInt(segmentsRadial), Mathf.FloorToInt(segmentsTubular),arc);
 
@@ -210,10 +210,10 @@ namespace Orthoverse.DOM.Component
         }
         private void circleGen(ref UnityEngine.Mesh mesh, GameObject go){
             string value;
-            float radius = attrDic.TryGetValue("radius", out value) ? float.Parse(value) : 1f;
+            float radius = attrDic.TryGetValue("radius", out value) ? ParseUtil.ParseNumber(value) : 1f;
             int segments = attrDic.TryGetValue("segments", out value) ? Mathf.Max(3,int.Parse(value)) : 32;
-            float thetaStart = attrDic.TryGetValue("thetaStart", out value) ? float.Parse(value) : 0f;
-            float thetaLength = attrDic.TryGetValue("thetaLength", out value) ? float.Parse(value) : 360f;
+            float thetaStart = attrDic.TryGetValue("thetaStart", out value) ? ParseUtil.ParseNumber(value) : 0f;
+            float thetaLength = attrDic.TryGetValue("thetaLength", out value) ? ParseUtil.ParseNumber(value) : 360f;
 
             CircleGeometry.getVertices(ref mesh, radius,segments, thetaStart, thetaLength);
 
@@ -228,12 +228,12 @@ namespace Orthoverse.DOM.Component
         }
         private void ringGen(ref UnityEngine.Mesh mesh, GameObject go){
             string value;
-            float innerRadius = attrDic.TryGetValue("radiusInner", out value) ? float.Parse(value) : 0.8f;
-            float outerRadius = attrDic.TryGetValue("radiusOuter", out value) ? float.Parse(value) : 1.2f;
+            float innerRadius = attrDic.TryGetValue("radiusInner", out value) ? ParseUtil.ParseNumber(value) : 0.8f;
+            float outerRadius = attrDic.TryGetValue("radiusOuter", out value) ? ParseUtil.ParseNumber(value) : 1.2f;
             int segmentsTheta = attrDic.TryGetValue("segmentsTheta", out value) ? Mathf.Max(3,int.Parse(value)) : 32;
             int segmentsPhi = attrDic.TryGetValue("segmentsPhi", out value) ? Mathf.Max(1,int.Parse(value)) : 10;
-            float thetaStart = attrDic.TryGetValue("thetaStart", out value) ? float.Parse(value) : 0f;
-            float thetaLength = attrDic.TryGetValue("thetaLength", out value) ? float.Parse(value) : 360f;
+            float thetaStart = attrDic.TryGetValue("thetaStart", out value) ? ParseUtil.ParseNumber(value) : 0f;
+            float thetaLength = attrDic.TryGetValue("thetaLength", out value) ? ParseUtil.ParseNumber(value) : 360f;
 
             RingGeometry.getVertices(ref mesh, innerRadius, outerRadius, segmentsTheta, segmentsPhi, thetaStart, thetaLength);
 

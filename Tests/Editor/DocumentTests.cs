@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using NUnit.Framework;
 using Orthoverse.DOM;
 using Orthoverse.DOM.Entity;
@@ -9,6 +10,31 @@ namespace Orthoverse.Tests
 {
     public sealed class DocumentTests
     {
+        [Test]
+        public void DecimalTransformsAndDimensionsAreIndependentOfDeviceCulture()
+        {
+            var previous = CultureInfo.CurrentCulture;
+            Document document = null;
+            try
+            {
+                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
+                const string source = @"<a-box id=""box"" shader=""standard"" width=""1.5""
+                    position=""2.5   -1.25  5e-1""></a-box>";
+                document = Parser.getInstance().parse(new Uri("https://example.org/decimal.homl"), source)
+                    .GetAwaiter().GetResult();
+                var entity = document.GetEntityByID("box");
+                Assert.That(entity.transform.localPosition, Is.EqualTo(new Vector3(2.5f, -1.25f, 0.5f)));
+                Assert.That(entity.GetComponent<MeshFilter>().sharedMesh.bounds.size.x, Is.EqualTo(1.5f));
+                Assert.Throws<FormatException>(() => ParseUtil.parseVec3("NaN 0 0"));
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = previous;
+                if (document != null)
+                    document.Dispose();
+            }
+        }
+
         [Test]
         public void ParserCreatesInactiveDocumentWithExplicitBoundsAndScripts()
         {
