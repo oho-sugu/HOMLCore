@@ -1,76 +1,161 @@
-﻿using System.Collections;
+using System;
 using System.Collections.Generic;
-using UnityEngine;
-
-using Orthoverse;
 using Orthoverse.DOM;
 using Orthoverse.DOM.Entity;
+using UnityEngine;
 
 namespace Orthoverse.Interaction
 {
     public class BeamInteraction : MonoBehaviour
     {
-        private bool trigger = false;
-        private Transform PrevElementTransform = null;
-        private Transform PrevDocumentTransform = null;
-        const float MAX_DISTANCE = 200f;
+        private const int LegacyPointer = -1;
+        private const float DefaultMaxDistance = 200f;
+        private readonly Dictionary<int, MonoBehaviour> targets = new Dictionary<int, MonoBehaviour>();
+        private readonly Dictionary<MonoBehaviour, int> hoverCounts = new Dictionary<MonoBehaviour, int>();
+        private bool legacySelect;
 
-        private RaycastHit hit_infoE = new RaycastHit ();
-        private RaycastHit hit_infoD = new RaycastHit ();
-
-        public void hitCheck(Ray ray){
-            hitCheck(
-                Physics.Raycast (ray, out hit_infoE, MAX_DISTANCE,(1 << DocumentManager.ElementLayer)),
-                Physics.Raycast (ray, out hit_infoD, MAX_DISTANCE,(1 << DocumentManager.DocumentLayer))
-            );
-        }
-        public void hitCheck(Vector3 origin, Vector3 direction){
-            hitCheck(
-                Physics.Raycast (origin, direction, out hit_infoE, MAX_DISTANCE,(1 << DocumentManager.ElementLayer)),
-                Physics.Raycast (origin, direction, out hit_infoD, MAX_DISTANCE,(1 << DocumentManager.DocumentLayer))
-            );
-        }
-
-        // Update is called once per frame
-        private void hitCheck(bool is_hitE, bool is_hitD)
+        /// <summary>Updates one host pointer from a ray and an optional selection on this sample.</summary>
+        public void UpdatePointer(int pointerId, Ray ray, bool select = false, float maxDistance = DefaultMaxDistance)
         {
-            if (is_hitE) {
-                if(PrevElementTransform != hit_infoE.transform){
-                    if(PrevElementTransform != null){
-                        PrevElementTransform.gameObject.GetComponent<EntityBase>().OnOutHandler();
-                    }
-                    hit_infoE.transform.gameObject.GetComponent<EntityBase>().OnOverHandler();
-                }
-                if(trigger){
-                    hit_infoE.transform.gameObject.GetComponent<EntityBase>().OnClickHandler();
-                    trigger = false;
-                }
-                PrevElementTransform = hit_infoE.transform;
-            } else if(PrevElementTransform != null){
-                PrevElementTransform.gameObject.GetComponent<EntityBase>().OnOutHandler();
-                PrevElementTransform = null;
+            if (!isActiveAndEnabled)
+                return;
+
+            EntityBase entity = null;
+            Document document = null;
+            if (Physics.Raycast(ray, out var elementHit, maxDistance, 1 << DocumentManager.ElementLayer,
+                    QueryTriggerInteraction.Collide))
+                entity = elementHit.transform.GetComponentInParent<EntityBase>();
+
+            if (Physics.Raycast(ray, out var documentHit, maxDistance, 1 << DocumentManager.DocumentLayer,
+                    QueryTriggerInteraction.Collide))
+                document = documentHit.transform.GetComponentInParent<Document>();
+
+            if (document != null && !document.isActiveAndEnabled)
+                document = null;
+
+            // A document's volume surrounds its own elements. A nearer different document
+            // should still block a selection aimed at an element behind it.
+            var useEntity = entity != null && entity.isActiveAndEnabled &&
+                (document == null || entity.rootDocument == document ||
+                elementHit.distance <= documentHit.distance);
+            SetPointerTarget(pointerId, useEntity ? (MonoBehaviour)entity : document, select);
+        }
+
+        /// <summary>Routes a hit resolved by a host input system. Select is consumed by this sample.</summary>
+        public void SetPointerTarget(int pointerId, MonoBehaviour target, bool select = false)
+        {
+            if (!isActiveAndEnabled)
+                return;
+            if (target != null && !(target is EntityBase) && !(target is Document))
+                throw new ArgumentException("The pointer target must be a HOML entity or document.", nameof(target));
+
+            if (target == null || !target.isActiveAndEnabled)
+                target = null;
+
+            targets.TryGetValue(pointerId, out var previous);
+            if (!ReferenceEquals(previous, target))
+            {
+                if (target == null)
+                    targets.Remove(pointerId);
+                else
+                    targets[pointerId] = target;
+
+                var left = RemoveHover(previous);
+                var entered = AddHover(target);
+                if (left && previous != null)
+                    NotifyExit(previous);
+                if (entered && IsCurrentTarget(pointerId, target))
+                    NotifyEnter(target);
             }
 
-            if (is_hitD) {
-                if(PrevDocumentTransform != hit_infoD.transform){
-                    if(PrevDocumentTransform != null){
-                        PrevDocumentTransform.gameObject.GetComponent<Document>().OnOutHandler();
-                    }
-                    hit_infoD.transform.gameObject.GetComponent<Document>().OnOverHandler();
-                }
-                if(trigger){
-                    hit_infoD.transform.gameObject.GetComponent<Document>().OnClickHandler();
-                    trigger = false;
-                }
-                PrevDocumentTransform = hit_infoD.transform;
-            } else if(PrevDocumentTransform != null){
-                PrevDocumentTransform.gameObject.GetComponent<Document>().OnOutHandler();
-                PrevDocumentTransform = null;
+            if (select && IsCurrentTarget(pointerId, target))
+                NotifySelect(target);
+        }
+
+        public void RemovePointer(int pointerId)
+        {
+            if (!targets.TryGetValue(pointerId, out var target))
+                return;
+
+            targets.Remove(pointerId);
+            if (RemoveHover(target) && target != null)
+                NotifyExit(target);
+        }
+
+        private bool IsCurrentTarget(int pointerId, MonoBehaviour target) =>
+            target != null && target.isActiveAndEnabled &&
+            targets.TryGetValue(pointerId, out var current) && current == target;
+
+        private bool AddHover(MonoBehaviour target)
+        {
+            if (target == null)
+                return false;
+
+            hoverCounts.TryGetValue(target, out var count);
+            hoverCounts[target] = count + 1;
+            return count == 0;
+        }
+
+        private bool RemoveHover(MonoBehaviour target)
+        {
+            if (ReferenceEquals(target, null) || !hoverCounts.TryGetValue(target, out var count))
+                return false;
+
+            if (count == 1)
+                return hoverCounts.Remove(target);
+
+            hoverCounts[target] = count - 1;
+            return false;
+        }
+
+        private static void NotifyEnter(MonoBehaviour target)
+        {
+            if (target is EntityBase entity)
+                entity.OnOverHandler();
+            else if (target is Document document)
+                document.OnOverHandler();
+        }
+
+        private static void NotifyExit(MonoBehaviour target)
+        {
+            if (target is EntityBase entity)
+                entity.OnOutHandler();
+            else if (target is Document document)
+                document.OnOutHandler();
+        }
+
+        private static void NotifySelect(MonoBehaviour target)
+        {
+            if (target is EntityBase entity)
+                entity.OnClickHandler();
+            else if (target is Document document)
+                document.OnClickHandler();
+        }
+
+        private void OnDisable()
+        {
+            legacySelect = false;
+            if (hoverCounts.Count == 0)
+                return;
+
+            var hovered = new List<MonoBehaviour>(hoverCounts.Keys);
+            targets.Clear();
+            hoverCounts.Clear();
+            foreach (var target in hovered)
+            {
+                if (target != null)
+                    NotifyExit(target);
             }
         }
 
-        public void SetTrigger(bool _trigger){
-            trigger = _trigger;
+        public void hitCheck(Ray ray)
+        {
+            var select = legacySelect;
+            legacySelect = false;
+            UpdatePointer(LegacyPointer, ray, select);
         }
+
+        public void hitCheck(Vector3 origin, Vector3 direction) => hitCheck(new Ray(origin, direction));
+        public void SetTrigger(bool trigger) => legacySelect = trigger;
     }
 }
