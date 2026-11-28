@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -32,7 +33,15 @@ namespace Orthoverse.Tests
             yield return new ExitPlayMode();
         }
 
-        private static IEnumerator VerifyHiddenModelActivation(bool cancel)
+        [UnityTest]
+        public IEnumerator HiddenGlbImportsMeshOnFirstActivation()
+        {
+            yield return new EnterPlayMode();
+            yield return VerifyHiddenModelActivation(cancel: false, binary: true);
+            yield return new ExitPlayMode();
+        }
+
+        private static IEnumerator VerifyHiddenModelActivation(bool cancel, bool binary = false)
         {
             var host = new GameObject("Deferred model test");
             var pending = new UniTaskCompletionSource<byte[]>();
@@ -50,8 +59,9 @@ namespace Orthoverse.Tests
                     resourceToken = token;
                     return pending.Task;
                 };
-                const string markup = @"<a-assets>
-                    <a-asset-item id=""item"" src=""model.gltf"" preload=""false""></a-asset-item>
+                var filename = binary ? "model.glb" : "model.gltf";
+                var markup = $@"<a-assets>
+                    <a-asset-item id=""item"" src=""{filename}"" preload=""false""></a-asset-item>
                     </a-assets><a-gltf-model id=""model"" src=""#item"" visible=""false""></a-gltf-model>";
                 var address = new Uri("https://example.org/scene.homl");
                 var document = manager.OpenMarkupAsync(markup, address).GetAwaiter().GetResult().GetCurrent();
@@ -60,7 +70,7 @@ namespace Orthoverse.Tests
 
                 document.GetEntityByID("model").gameObject.SetActive(true);
                 yield return null;
-                Assert.That(requests, Is.EqualTo(new[] { new Uri(address, "model.gltf") }));
+                Assert.That(requests, Is.EqualTo(new[] { new Uri(address, filename) }));
                 Assert.That(resourceToken.CanBeCanceled, Is.True);
 
                 if (!cancel)
@@ -73,10 +83,14 @@ namespace Orthoverse.Tests
                         ""accessors"": [{""bufferView"": 0, ""componentType"": 5126, ""count"": 3,
                             ""type"": ""VEC3"", ""min"": [0, 0, 0], ""max"": [1, 1, 0]}],
                         ""bufferViews"": [{""buffer"": 0, ""byteLength"": 36}],
-                        ""buffers"": [{""byteLength"": 36, ""uri"":
-                            ""data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA""}]
+                        ""buffers"": [{""byteLength"": 36}]
                     }";
-                    pending.TrySetResult(Encoding.UTF8.GetBytes(triangle));
+                    const string vertices = "AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA";
+                    var bytes = binary
+                        ? BuildGlb(triangle, Convert.FromBase64String(vertices))
+                        : Encoding.UTF8.GetBytes(triangle.Replace(@"""buffers"": [{""byteLength"": 36}]",
+                            $@"""buffers"": [{{""byteLength"": 36, ""uri"": ""data:application/octet-stream;base64,{vertices}""}}]"));
+                    pending.TrySetResult(bytes);
                     var entity = document.GetEntityByID("model");
                     var deadline = Time.realtimeSinceStartupAsDouble + 5;
                     while (entity.transform.childCount == 0 && Time.realtimeSinceStartupAsDouble < deadline)
@@ -98,6 +112,26 @@ namespace Orthoverse.Tests
                 pending.TrySetResult(Array.Empty<byte>());
                 Object.Destroy(host);
             }
+        }
+
+        private static byte[] BuildGlb(string json, byte[] vertices)
+        {
+            var jsonBytes = Encoding.UTF8.GetBytes(json);
+            int paddedLength = (jsonBytes.Length + 3) & ~3;
+            using var output = new MemoryStream();
+            using var writer = new BinaryWriter(output);
+            writer.Write(0x46546C67u); // glTF magic
+            writer.Write(2u);
+            writer.Write(12 + 8 + paddedLength + 8 + vertices.Length);
+            writer.Write(paddedLength);
+            writer.Write(0x4E4F534Au); // JSON chunk
+            writer.Write(jsonBytes);
+            for (int i = jsonBytes.Length; i < paddedLength; i++)
+                writer.Write((byte)' ');
+            writer.Write(vertices.Length);
+            writer.Write(0x004E4942u); // BIN chunk
+            writer.Write(vertices);
+            return output.ToArray();
         }
 
         [Test]
