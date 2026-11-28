@@ -1,4 +1,5 @@
-using System.Collections;
+using System.Threading;
+using Cysharp.Threading.Tasks;
 using System.Collections.Generic;
 using UnityEngine;
 using System;
@@ -26,6 +27,7 @@ namespace Orthoverse.DOM
         private IReadOnlyList<string> javaScriptSource = Array.Empty<string>();
         private IHomlJavaScriptRuntime javaScriptRuntime;
         private Func<string, bool> allowPositionChange;
+        private Dictionary<string, HomlApiOperation> apiOperations;
         private bool javaScriptStarted;
         private bool boundsNeedRefresh;
         private bool disposed;
@@ -140,13 +142,21 @@ namespace Orthoverse.DOM
         /// <summary>Transfers ownership of a fresh runtime to this document.</summary>
         /// <remarks>The policy is evaluated for each position change. A null policy denies all changes.</remarks>
         [MoonSharpHidden]
-        public void AttachJavaScriptRuntime(IHomlJavaScriptRuntime runtime, Func<string, bool> authorizePosition = null)
+        public void AttachJavaScriptRuntime(IHomlJavaScriptRuntime runtime,
+            Func<string, bool> authorizePosition = null,
+            IReadOnlyDictionary<string, HomlApiOperation> operations = null)
         {
             if (runtime == null)
                 throw new ArgumentNullException(nameof(runtime));
             if (disposed || !HasJavaScript || javaScriptRuntime != null)
                 throw new InvalidOperationException("A JavaScript runtime cannot be attached to this document.");
 
+            if (operations != null && operations.Count != 0)
+            {
+                if (!(runtime is IHomlJavaScriptApiRuntime))
+                    throw new NotSupportedException("This JavaScript runtime does not support host API calls.");
+                apiOperations = new Dictionary<string, HomlApiOperation>(operations, StringComparer.Ordinal);
+            }
             javaScriptRuntime = runtime;
             allowPositionChange = authorizePosition;
         }
@@ -162,7 +172,12 @@ namespace Orthoverse.DOM
                 if (!javaScriptStarted)
                 {
                     javaScriptStarted = true;
-                    runtime.Start(javaScriptSource, (id, x, y, z) => TrySetPosition(runtime, id, x, y, z));
+                    HomlSetPosition setPosition = (id, x, y, z) => TrySetPosition(runtime, id, x, y, z);
+                    if (runtime is IHomlJavaScriptApiRuntime apiRuntime)
+                        apiRuntime.Start(javaScriptSource, setPosition,
+                            (name, payload, token) => CallApi(runtime, name, payload, token));
+                    else
+                        runtime.Start(javaScriptSource, setPosition);
                 }
 
                 if (javaScriptRuntime == runtime && !scriptsPaused && isActiveAndEnabled)
@@ -191,11 +206,25 @@ namespace Orthoverse.DOM
             return true;
         }
 
+        private UniTask<string> CallApi(IHomlJavaScriptRuntime runtime, string name,
+            string payload, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            if (javaScriptRuntime != runtime || scriptsPaused || !isActiveAndEnabled ||
+                string.IsNullOrEmpty(name) || apiOperations == null ||
+                !apiOperations.TryGetValue(name, out var operation) || operation == null)
+                throw new UnauthorizedAccessException("The host has not authorized this operation.");
+
+            return operation(payload, token);
+        }
+
+
         private void ReleaseJavaScript()
         {
             var runtime = javaScriptRuntime;
             javaScriptRuntime = null;
             allowPositionChange = null;
+            apiOperations = null;
             javaScriptStarted = false;
             try
             {

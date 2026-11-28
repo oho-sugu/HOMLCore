@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using Cysharp.Threading.Tasks;
 
 namespace Orthoverse.DOM
 {
@@ -14,4 +16,15 @@ namespace Orthoverse.DOM
 
     /// <summary>Requests a new document-local position for the entity identified by ID.</summary>
     public delegate bool HomlSetPosition(string entityId, float x, float y, float z);
+
+    /// <summary>A host operation registered under a name chosen by the host.</summary>
+    public delegate UniTask<string> HomlApiOperation(string payload, CancellationToken cancellationToken);
+
+    public delegate UniTask<string> HomlCallApi(string operation, string payload, CancellationToken cancellationToken);
+
+    /// <summary>Optional extension for runtimes that support asynchronous host calls.</summary>
+    public interface IHomlJavaScriptApiRuntime : IHomlJavaScriptRuntime
+    {
+        void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition, HomlCallApi callApi);
+    }
 }
