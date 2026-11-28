@@ -1,9 +1,9 @@
 using System;
+using System.Threading;
 using Cysharp.Threading.Tasks;
 using Orthoverse.DOM.Entity;
 using UniGLTF;
 using UnityEngine;
-using VRMShaders;
 
 namespace Orthoverse.DOM.Component
 {
@@ -36,7 +36,7 @@ namespace Orthoverse.DOM.Component
                 entity.event_start += item => Load(item, source).Forget(Debug.LogException);
         }
 
-        private static async UniTask Load(EntityBase entity, string source)
+        private async UniTask Load(EntityBase entity, string source)
         {
             var token = entity.destroyCancellationToken;
             var document = entity.rootDocument;
@@ -60,17 +60,29 @@ namespace Orthoverse.DOM.Component
             }
 
             using var data = await GltfAssetLoader.Parse(bytes, modelName, modelUri, token);
-            using var loader = new ImporterContext(data);
-            var instance = await loader.LoadAsync(new RuntimeOnlyAwaitCaller());
+            token.ThrowIfCancellationRequested();
+            var model = await ImportModel(data, token);
             if (token.IsCancellationRequested)
             {
-                UnityEngine.Object.Destroy(instance.gameObject);
+                if (model != null)
+                    UnityEngine.Object.Destroy(model);
                 return;
             }
 
-            instance.transform.SetParent(entity.transform, false);
-            instance.ShowMeshes();
+            if (model == null)
+                throw new InvalidOperationException($"Model '{modelName}' could not be imported.");
+
+            model.transform.SetParent(entity.transform, false);
             document.resetBoxCollider();
+        }
+
+        protected virtual async UniTask<GameObject> ImportModel(GltfData data, CancellationToken token)
+        {
+            using var loader = new ImporterContext(data);
+            var instance = await loader.LoadAsync(new RuntimeOnlyAwaitCaller());
+            if (!token.IsCancellationRequested)
+                instance.ShowMeshes();
+            return instance.gameObject;
         }
 
         internal static string UnwrapSource(string source)

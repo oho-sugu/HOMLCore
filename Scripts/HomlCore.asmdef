@@ -5,9 +5,9 @@
         "MoonSharp",
         "Unity.TextMeshPro",
         "UniTask",
-        "VRM",
+        "VRM10",
         "UniGLTF",
-        "VRMShaders.GLTF.IO.Runtime"
+        "UniGLTF.Utils"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
