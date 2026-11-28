@@ -9,6 +9,23 @@ final class WorkerHostTests: XCTestCase {
         globalThis.__homlComplete = () => {};
         """
 
+    private struct BridgeBatch: Decodable {
+        struct Request: Decodable {
+            let id: Int
+            let name: String
+            let payload: String
+        }
+
+        struct SceneCommand: Decodable {
+            let id: String
+            let operation: String
+            let x: Double
+        }
+
+        let apiRequest: Request?
+        let requests: [SceneCommand]
+    }
+
     @MainActor
     private func makeReadyHost() async throws -> WorkerHost {
         let bundle = Bundle(for: WorkerHostTests.self)
@@ -26,6 +43,36 @@ final class WorkerHostTests: XCTestCase {
             throw WorkerHost.HostError.launcherUnavailable
         }
         return host
+    }
+
+    @MainActor
+    func testHostApiResponseProducesSceneCommand() async throws {
+        let host = try await makeReadyHost()
+        let bundle = Bundle(for: WorkerHostTests.self)
+        let url = try XCTUnwrap(bundle.url(forResource: "homl-bootstrap", withExtension: "js"))
+        let bootstrap = try String(contentsOf: url, encoding: .utf8)
+        let script = """
+            function start() {
+                homl.callApi('sample.reading', 'desk').then(
+                    value => homl.setPosition('indicator', Number(value), 0, 0)
+                );
+            }
+            """
+        try await host.open(id: "bridge", bootstrap: bootstrap, scripts: [script], timeoutMilliseconds: 5_000)
+        let initial = try await host.evaluate(id: "bridge", command: ["type": "start"])
+        let decoder = JSONDecoder()
+        let request = try XCTUnwrap(decoder.decode(BridgeBatch.self, from: Data(initial.utf8)).apiRequest)
+        XCTAssertEqual(request.name, "sample.reading")
+        XCTAssertEqual(request.payload, "desk")
+
+        let response: [String: Any] = ["id": request.id, "ok": true, "value": "0.6"]
+        _ = try await host.evaluate(id: "bridge", command: ["type": "complete", "reply": response])
+        let update = try await host.evaluate(id: "bridge", command: ["type": "update"])
+        let command = try XCTUnwrap(decoder.decode(BridgeBatch.self, from: Data(update.utf8)).requests.first)
+        XCTAssertEqual(command.id, "indicator")
+        XCTAssertEqual(command.operation, "position")
+        XCTAssertEqual(command.x, 0.6, accuracy: 0.0001)
+        try await host.close(id: "bridge")
     }
 
     @MainActor

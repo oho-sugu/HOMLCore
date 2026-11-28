@@ -1,5 +1,15 @@
 import { randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+
+if (process.argv[2] === '--bootstrap') {
+    const bridge = readFileSync(new URL('../../Scripts/Orthoverse/DOM/HomlJavaScriptMessages.cs',
+        import.meta.url), 'utf8');
+    const match = /Bootstrap = @"([\s\S]*?)";/.exec(bridge);
+    if (!match)
+        throw new Error('HOML JavaScript bootstrap was not found.');
+    writeFileSync(1, match[1].replaceAll('""', '"'));
+    process.exit(0);
+}
 
 const launcher = readFileSync(new URL('./launcher.mjs', import.meta.url), 'utf8');
 const worker = readFileSync(new URL('./worker.js', import.meta.url), 'utf8');
