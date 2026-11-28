@@ -31,6 +31,7 @@ namespace Orthoverse.DOM.Component
                 case "flat":
                 case "standard":
                     material = new UnityEngine.Material(Shader.Find("Universal Render Pipeline/Lit"));
+                    e.rootDocument.OwnRenderAsset(material);
                     material.EnableKeyword("_DIRECTIONAL_LIGHT");
                     material.EnableKeyword("_HOVER_LIGHT");
                     material.EnableKeyword("_SPECULAR_HIGHLIGHTS");
@@ -55,7 +56,7 @@ namespace Orthoverse.DOM.Component
                     break;
             }
             var renderer = e.gameObject.AddComponent<MeshRenderer>();
-            renderer.material = material;
+            renderer.sharedMaterial = material;
         }
     }
 }

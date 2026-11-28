@@ -34,7 +34,7 @@ namespace Orthoverse.Tests
             }
             finally
             {
-                DestroyMeshes(document.gameObject);
+                document.Dispose();
             }
         }
 
@@ -59,15 +59,32 @@ namespace Orthoverse.Tests
             }
             finally
             {
-                DestroyMeshes(document.gameObject);
+                document.Dispose();
             }
         }
 
-        private static void DestroyMeshes(GameObject document)
+        [Test]
+        public void DisposingInactiveDocumentReleasesItsMesh()
         {
-            foreach (var filter in document.GetComponentsInChildren<MeshFilter>(true))
-                Object.DestroyImmediate(filter.sharedMesh);
-            Object.DestroyImmediate(document);
+            const string source = @"<a-triangle id=""triangle"" shader=""geometry-only""></a-triangle>";
+            var document = Parser.getInstance().parse(new Uri("https://example.org/triangle.homl"), source)
+                .GetAwaiter().GetResult();
+            Mesh mesh = null;
+            try
+            {
+                mesh = document.GetEntityByID("triangle").GetComponent<MeshFilter>().sharedMesh;
+                Assert.That(mesh, Is.Not.Null);
+                Assert.That(document.gameObject.activeSelf, Is.False);
+                document.Dispose();
+                Assert.That(mesh == null, Is.True, "Runtime mesh should be destroyed with its document.");
+            }
+            finally
+            {
+                if (document != null)
+                    document.Dispose();
+                if (mesh != null)
+                    Object.DestroyImmediate(mesh);
+            }
         }
     }
 }

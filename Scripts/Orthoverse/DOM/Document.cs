@@ -48,6 +48,13 @@ namespace Orthoverse.DOM
         public Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>();
         public Dictionary<string, byte[]> assetItems = new Dictionary<string, byte[]>();
         internal Dictionary<string, Uri> AssetSourceUris { get; } = new Dictionary<string, Uri>();
+        private List<UnityEngine.Object> ownedRenderAssets;
+
+        internal void OwnRenderAsset(UnityEngine.Object asset)
+        {
+            ownedRenderAssets ??= new List<UnityEngine.Object>();
+            ownedRenderAssets.Add(asset);
+        }
 
         public DocumentManager dm;
 
@@ -336,7 +343,7 @@ namespace Orthoverse.DOM
                 luaRuntime = null;
                 ReleaseJavaScript();
                 ReleaseAssets();
-                Destroy(gameObject);
+                DestroyOwnedObject(gameObject);
             }
         }
         private void OnDestroy()
@@ -349,12 +356,29 @@ namespace Orthoverse.DOM
 
         private void ReleaseAssets()
         {
+            if (ownedRenderAssets != null)
+            {
+                foreach (var asset in ownedRenderAssets)
+                    DestroyOwnedObject(asset);
+                ownedRenderAssets.Clear();
+            }
+
             foreach (var texture in textures.Values)
-                Destroy(texture);
+                DestroyOwnedObject(texture);
 
             textures.Clear();
             assetItems.Clear();
             AssetSourceUris.Clear();
+        }
+
+        private static void DestroyOwnedObject(UnityEngine.Object asset)
+        {
+            if (asset == null)
+                return;
+            if (Application.isPlaying)
+                Destroy(asset);
+            else
+                DestroyImmediate(asset);
         }
 
         [MoonSharpHidden]

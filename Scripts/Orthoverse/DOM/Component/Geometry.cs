@@ -27,6 +27,7 @@ namespace Orthoverse.DOM.Component
 
         public override void Construct(EntityBase e){
             mesh = new UnityEngine.Mesh();
+            e.rootDocument.OwnRenderAsset(mesh);
             if(attrDic.ContainsKey("buffer")){
                 if(!bool.Parse(attrDic["buffer"])){
                     mesh.MarkDynamic();
@@ -68,7 +69,7 @@ namespace Orthoverse.DOM.Component
             }
 
             var meshFilter = e.gameObject.AddComponent<MeshFilter>();
-            meshFilter.mesh = mesh;
+            meshFilter.sharedMesh = mesh;
 
             var meshRenderer = e.gameObject.GetComponent<MeshRenderer>();
             meshRenderer.shadowCastingMode = ShadowCastingMode.Off;
