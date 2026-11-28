@@ -5,29 +5,20 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using UniGLTF;
 using UnityEngine;
-using UnityEngine.Networking;
 
 namespace Orthoverse.DOM.Component
 {
     internal static class GltfAssetLoader
     {
-        internal static async UniTask<byte[]> Download(Uri uri, CancellationToken token)
-        {
-            using var request = UnityWebRequest.Get(uri);
-            request.timeout = 30;
-            await request.SendWebRequest().WithCancellation(token);
-            return request.downloadHandler.data;
-        }
-
         internal static async UniTask<GltfData> Parse(
-            byte[] bytes, string name, Uri modelUri, CancellationToken token)
+            byte[] bytes, string name, Uri modelUri, HomlResourceAccess resources, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             if (bytes.Length >= 4 && bytes[0] == 'g' && bytes[1] == 'l' && bytes[2] == 'T' && bytes[3] == 'F')
                 return new GlbBinaryParser(bytes, name).Parse();
 
             var json = Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF');
-            var storage = new DownloadedResources(modelUri);
+            var storage = new DownloadedResources(modelUri, resources);
             var data = GlbLowLevelParser.ParseGltf(name, json, Array.Empty<GlbChunk>(), storage, new MigrationFlags());
             try
             {
@@ -61,9 +52,14 @@ namespace Orthoverse.DOM.Component
         private sealed class DownloadedResources : IStorage
         {
             private readonly Uri modelUri;
+            private readonly HomlResourceAccess access;
             private readonly Dictionary<Uri, byte[]> resources = new Dictionary<Uri, byte[]>();
 
-            internal DownloadedResources(Uri modelUri) => this.modelUri = modelUri;
+            internal DownloadedResources(Uri modelUri, HomlResourceAccess access)
+            {
+                this.modelUri = modelUri;
+                this.access = access;
+            }
 
             internal async UniTask Fetch(string reference, CancellationToken token)
             {
@@ -72,7 +68,7 @@ namespace Orthoverse.DOM.Component
 
                 var uri = GltfModel.ResolveModelUri(modelUri, reference);
                 if (!resources.ContainsKey(uri))
-                    resources.Add(uri, await Download(uri, token));
+                    resources.Add(uri, await access.ReadBytes(uri, HomlResourceKind.ModelDependency, token));
             }
 
             public ArraySegment<byte> Get(string reference)

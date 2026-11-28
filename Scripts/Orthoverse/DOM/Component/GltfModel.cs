@@ -55,11 +55,11 @@ namespace Orthoverse.DOM.Component
             else
             {
                 modelUri = ResolveModelUri(document.uri, source);
-                bytes = await GltfAssetLoader.Download(modelUri, token);
+                bytes = await document.Resources.ReadBytes(modelUri, HomlResourceKind.Model, token);
                 modelName = modelUri.AbsolutePath;
             }
 
-            using var data = await GltfAssetLoader.Parse(bytes, modelName, modelUri, token);
+            using var data = await GltfAssetLoader.Parse(bytes, modelName, modelUri, document.Resources, token);
             token.ThrowIfCancellationRequested();
             var model = await ImportModel(data, token);
             if (token.IsCancellationRequested)

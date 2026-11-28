@@ -9,7 +9,6 @@ using Orthoverse.DOM.Entity;
 
 using Cysharp.Threading.Tasks;
 
-using UnityEngine.Networking;
 
 namespace Orthoverse
 {
@@ -27,13 +26,11 @@ namespace Orthoverse
             EntityFactory.init();
         }
 
-        private async UniTask<Texture2D> downloadTexture(Uri uri, CancellationToken token)
+        private async UniTask<Texture2D> downloadTexture(HomlResourceAccess resources, Uri uri, CancellationToken token)
         {
-            using var request = UnityWebRequestTexture.GetTexture(uri);
             try
             {
-                await request.SendWebRequest().WithCancellation(token);
-                return DownloadHandlerTexture.GetContent(request);
+                return await resources.ReadTexture(uri, token);
             }
             catch (UnityWebRequestException error)
             {
@@ -42,13 +39,11 @@ namespace Orthoverse
             }
         }
 
-        private async UniTask<byte[]> downloadData(Uri uri, CancellationToken token)
+        private async UniTask<byte[]> downloadData(HomlResourceAccess resources, Uri uri, CancellationToken token)
         {
-            using var request = UnityWebRequest.Get(uri);
             try
             {
-                await request.SendWebRequest().WithCancellation(token);
-                return request.downloadHandler.data;
+                return await resources.ReadBytes(uri, HomlResourceKind.Asset, token);
             }
             catch (UnityWebRequestException error)
             {
@@ -58,10 +53,10 @@ namespace Orthoverse
         }
 
         public UniTask<Document> parse(Uri uri, string homl, CancellationToken token = default) =>
-            Parse(uri, homl, null, null, token);
+            Parse(uri, homl, null, null, new HomlResourceAccess(uri, null), token);
 
         internal async UniTask<Document> Parse(Uri uri, string homl, UnityEngine.Material standardTemplate,
-            UnityEngine.Material flatTemplate, CancellationToken token)
+            UnityEngine.Material flatTemplate, HomlResourceAccess resources, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             var markup = HomlMarkup.Parse(homl);
@@ -71,6 +66,7 @@ namespace Orthoverse
             doc.uri = uri;
             doc.StandardMaterialTemplate = standardTemplate;
             doc.FlatMaterialTemplate = flatTemplate;
+            doc.Resources = resources;
 
             try
             {
@@ -98,7 +94,7 @@ namespace Orthoverse
                                 if(src!=""){
                                     var srcuri = ParseUtil.absoluteUri(doc.uri, src);
                                     if(srcuri != null) {
-                                        var tex = await downloadTexture(srcuri, token);
+                                        var tex = await downloadTexture(doc.Resources, srcuri, token);
                                         if(tex != null) { doc.textures.Add(id, tex); }
                                     }
                                 }
@@ -115,7 +111,7 @@ namespace Orthoverse
                                 if(src!=""){
                                     var srcuri = ParseUtil.absoluteUri(doc.uri, src);
                                     if(srcuri != null) {
-                                        var data = await downloadData(srcuri, token);
+                                        var data = await downloadData(doc.Resources, srcuri, token);
                                         if (data != null)
                                         {
                                             doc.assetItems.Add(id, data);

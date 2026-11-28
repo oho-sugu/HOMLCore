@@ -1,6 +1,5 @@
 using System.Threading;
 using UnityEngine;
-using UnityEngine.Networking;
 
 using System;
 
@@ -42,6 +41,7 @@ namespace Orthoverse
 
 
         public DocumentPlacement ResolvePlacement { get; set; }
+        public HomlResourceProvider ResourceProvider { get; set; }
 
         private postInitDocument _postInitDocument;
 
@@ -113,6 +113,7 @@ namespace Orthoverse
 
             using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(
                 cancellationToken, destroyCancellationToken, targetLifetime);
+            var resources = new HomlResourceAccess(uri, ResourceProvider);
             var token = lifetime.Token;
             token.ThrowIfCancellationRequested();
 
@@ -121,9 +122,7 @@ namespace Orthoverse
             {
                 try
                 {
-                    using var request = UnityWebRequest.Get(uri);
-                    await request.SendWebRequest().WithCancellation(token);
-                    markup = request.downloadHandler.text;
+                    markup = await resources.ReadMarkup(token);
                 }
                 catch (UnityWebRequestException error)
                 {
@@ -136,7 +135,7 @@ namespace Orthoverse
                 }
             }
 
-            var document = await p.Parse(uri, markup, StandardMaterialTemplate, FlatMaterialTemplate, token);
+            var document = await p.Parse(uri, markup, StandardMaterialTemplate, FlatMaterialTemplate, resources, token);
             Container created = null;
             try
             {
