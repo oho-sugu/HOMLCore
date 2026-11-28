@@ -1,7 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using HtmlAgilityPack;
 using System.Text.RegularExpressions;
 
 using MoonSharp.Interpreter;
@@ -30,36 +29,35 @@ namespace Orthoverse.DOM.Entity
         public OnOut event_out;
         public OnStart event_start;
 
-        public void ParseAttributes(HtmlNode node){
-            var attrs = node.GetAttributes();
-            foreach(var attr in attrs){
-                if(attrAlias.ContainsKey(attr.Name)){
-                    if(components.ContainsKey(attrAlias[attr.Name].component)){
-                        components[attrAlias[attr.Name].component].addAttribute(attrAlias[attr.Name].property, attr.Value);
+        public void ParseAttributes(IReadOnlyList<KeyValuePair<string, string>> attributes){
+            foreach(var attr in attributes){
+                if(attrAlias.ContainsKey(attr.Key)){
+                    if(components.ContainsKey(attrAlias[attr.Key].component)){
+                        components[attrAlias[attr.Key].component].addAttribute(attrAlias[attr.Key].property, attr.Value);
                     } else {
-                        var c = ComponentTemplate.getComponent(attrAlias[attr.Name].component);
+                        var c = ComponentTemplate.getComponent(attrAlias[attr.Key].component);
                         if(c != null){
-                            c.addAttribute(attrAlias[attr.Name].property, attr.Value);
+                            c.addAttribute(attrAlias[attr.Key].property, attr.Value);
                             components.Add(c.getName(), c);
                         }
                     }
                 } else {
-                    if(components.ContainsKey(attr.Name)){
-                        components[attr.Name].Parse(attr.Value);
+                    if(components.ContainsKey(attr.Key)){
+                        components[attr.Key].Parse(attr.Value);
                     } else {
                         string attrName;
-                        if(attr.Name.Contains("__")){
-                            int locUS = attr.Name.IndexOf("__");
-                            attrName = attr.Name.Substring(0,locUS);
+                        if(attr.Key.Contains("__")){
+                            int locUS = attr.Key.IndexOf("__");
+                            attrName = attr.Key.Substring(0,locUS);
                         } else {
-                            attrName = attr.Name;
+                            attrName = attr.Key;
                         }
                         var c = ComponentTemplate.getComponent(attrName);
                         if(c != null){
                             c.Parse(attr.Value);
-                            components.Add(attr.Name, c);
+                            components.Add(attr.Key, c);
                         } else {
-                            //Debug.Log(attr.Name + " Not found. Do you register Component Factory?");
+                            //Debug.Log(attr.Key + " Not found. Do you register Component Factory?");
                         }
                     }
                 }

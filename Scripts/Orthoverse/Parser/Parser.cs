@@ -1,7 +1,6 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using HtmlAgilityPack;
 using System.Runtime.CompilerServices;
 using System;
 
@@ -67,74 +66,65 @@ namespace Orthoverse
     
         //[MethodImpl(MethodImplOptions.Synchronized)]
         public async UniTask<Document> parse(Uri uri, string homl){
-            var htmldoc = new HtmlAgilityPack.HtmlDocument();
-            htmldoc.LoadHtml(homl);
+            var markup = HomlMarkup.Parse(homl);
 
             var docGO = new GameObject();
             var doc = docGO.AddComponent<Document>() as Document;
             doc.uri = uri;
 
-            var assets = htmldoc.DocumentNode.SelectNodes(@"//a-assets/*");
-            if(assets != null){
-                foreach(HtmlNode n in assets){
-                    string id;
-                    switch(n.Name){
-                        case "img":
-                            id = n.GetAttributeValue("id","");
-                            if(id != ""){
-                                if(!doc.textures.ContainsKey(id)){
-                                    string src = n.GetAttributeValue("src","");
-                                    if(src!=""){
-                                        var srcuri = ParseUtil.absoluteUri(doc.uri, src);
-                                        if(srcuri != null) {
-                                            var tex = await downloadTexture(srcuri);
-                                            if(tex != null) { doc.textures.Add(id, tex); }
-                                        }
+            foreach (var n in markup.Assets){
+                string id;
+                switch(n.Name){
+                    case "img":
+                        id = n.GetAttribute("id");
+                        if(id != ""){
+                            if(!doc.textures.ContainsKey(id)){
+                                string src = n.GetAttribute("src");
+                                if(src!=""){
+                                    var srcuri = ParseUtil.absoluteUri(doc.uri, src);
+                                    if(srcuri != null) {
+                                        var tex = await downloadTexture(srcuri);
+                                        if(tex != null) { doc.textures.Add(id, tex); }
                                     }
-                                } else {
-                                    Debug.Log("Duplicate key for textures");
                                 }
+                            } else {
+                                Debug.Log("Duplicate key for textures");
                             }
-                            break;
-                        case "a-asset-item":
-                            id = n.GetAttributeValue("id","");
-                            if(id != ""){
-                                if(!doc.assetItems.ContainsKey(id)){
-                                    string src = n.GetAttributeValue("src","");
-                                    if(src!=""){
-                                        var srcuri = ParseUtil.absoluteUri(doc.uri, src);
-                                        if(srcuri != null) {
-                                            var data = await downloadData(srcuri);
-                                            if(data != null) { doc.assetItems.Add(id, data); }
-                                        }
+                        }
+                        break;
+                    case "a-asset-item":
+                        id = n.GetAttribute("id");
+                        if(id != ""){
+                            if(!doc.assetItems.ContainsKey(id)){
+                                string src = n.GetAttribute("src");
+                                if(src!=""){
+                                    var srcuri = ParseUtil.absoluteUri(doc.uri, src);
+                                    if(srcuri != null) {
+                                        var data = await downloadData(srcuri);
+                                        if(data != null) { doc.assetItems.Add(id, data); }
                                     }
-                                } else {
-                                    Debug.Log("Duplicate key for asset-item");
                                 }
+                            } else {
+                                Debug.Log("Duplicate key for asset-item");
                             }
-                            break;
-                        default:
-                            break;
-                    }
+                        }
+                        break;
+                    default:
+                        break;
                 }
             }
-            var scripts = htmldoc.DocumentNode.SelectNodes(@"//script");
-            if(scripts != null){
-                foreach(HtmlNode n in scripts){
-                    if(n.GetAttributeValue("type","") == "text/lua"){
-                        doc.addScript(n.InnerText);
-                    }
-                }
+            foreach (var script in markup.LuaScripts){
+                doc.addScript(script);
             }
 
-            doc.init(parseRecurse(htmldoc.DocumentNode.ChildNodes, doc),homl);
+            doc.init(parseRecurse(markup.Roots, doc), homl);
 
             return doc;
         }
 
-        private EntityBase[] parseRecurse(HtmlNodeCollection nodes, Document doc){
+        private EntityBase[] parseRecurse(IReadOnlyList<HomlElement> nodes, Document doc){
             List<EntityBase> entities = new List<EntityBase>();
-            foreach(HtmlNode node in nodes){
+            foreach(var node in nodes){
                 System.Type entityType;
                 if((entityType = EntityTemplate.getEntity(node.Name)) != null){
                     GameObject g = new GameObject();
@@ -142,17 +132,18 @@ namespace Orthoverse
                     EntityBase entity;
                     entity = g.AddComponent(entityType) as EntityBase;
                     entity.initialize();
-                    entity.ParseAttributes(node);
+                    entity.ParseAttributes(node.Attributes);
                     entity.Construct(doc);
 
-                    var childs = parseRecurse(node.ChildNodes, doc);
+                    var childs = parseRecurse(node.Children, doc);
                     foreach(EntityBase child in childs){
                         child.gameObject.transform.SetParent(entity.gameObject.transform,false);
                         entity.addChild(child);
                     }
 
-                    if(node.Id != null && node.Id != ""){
-                        doc.addIDList(node.Id, entity);
+                    var id = node.GetAttribute("id");
+                    if(id != ""){
+                        doc.addIDList(id, entity);
                     }
                     entities.Add(entity);
                 } else {
@@ -163,11 +154,11 @@ namespace Orthoverse
                     } else if(node.Name == "head") {
                         // Do something for head tag
                     } else if(node.Name == "title") {
-                        if(node.InnerHtml != null || node.InnerHtml.Length > 0){
-                            doc.title = node.InnerHtml;
+                        if(node.Title.Length > 0){
+                            doc.title = node.Title;
                         }
                     } else if(node.Name == "body") {
-                        var boundsAttr = node.GetAttributeValue("bounds","");
+                        var boundsAttr = node.GetAttribute("bounds");
                         if(boundsAttr != ""){
                             Dictionary<string,string> attrdic = new Dictionary<string, string>();
                             ParseUtil.parseAttribute(boundsAttr, ref attrdic);
@@ -182,7 +173,7 @@ namespace Orthoverse
                     } else {
                         //Debug.Log(node.Name + " Not found. Do you register EntityFactory?");
                     }
-                    entities.AddRange(parseRecurse(node.ChildNodes, doc));
+                    entities.AddRange(parseRecurse(node.Children, doc));
                 }
             }
             return entities.ToArray();
