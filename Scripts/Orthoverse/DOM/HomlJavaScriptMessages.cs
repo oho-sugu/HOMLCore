@@ -110,16 +110,22 @@ namespace Orthoverse.DOM
             return true;
         }
 
-        internal string TakeUpdate()
+        internal string TakeClickTarget()
         {
             if (clickTarget == null)
-                return RunUpdate;
+                return null;
 
             var target = clickTarget;
             var canDeliver = canDeliverClick;
             clickTarget = null;
             canDeliverClick = null;
-            if (!canDeliver())
+            return canDeliver() && !disposed ? target : null;
+        }
+
+        internal string TakeUpdate()
+        {
+            var target = TakeClickTarget();
+            if (target == null)
                 return RunUpdate;
 
             var click = JsonUtility.ToJson(new ClickEvent { id = target });
@@ -133,6 +139,12 @@ namespace Orthoverse.DOM
         }
 
         internal string TakeCompletion()
+        {
+            var completion = TakeCompletionJson();
+            return completion == null ? null : "globalThis.__homlComplete(" + completion + ");";
+        }
+
+        internal string TakeCompletionJson()
         {
             if (apiReply == null)
                 return null;
@@ -153,7 +165,7 @@ namespace Orthoverse.DOM
                     reply.value = "";
             }
 
-            return disposed ? null : "globalThis.__homlComplete(" + JsonUtility.ToJson(reply) + ");";
+            return disposed ? null : JsonUtility.ToJson(reply);
         }
 
         internal void ApplyReply(string payload)
