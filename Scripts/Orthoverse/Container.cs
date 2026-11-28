@@ -9,16 +9,12 @@ namespace Orthoverse
 {
     public class Container : MonoBehaviour
     {
-        private LinkedList<Document> documents;
+        private readonly LinkedList<Document> documents = new LinkedList<Document>();
 
         private LinkedListNode<Document> current;
         private const int MAX_COUNT = 10;
         private bool proximityPaused;
         private double proximityUpdateInterval;
-
-        public void Awake(){
-            documents = new LinkedList<Document>();
-        }
 
         private void RemoveAfter(LinkedListNode<Document> kokokara){
             if(kokokara.Next != null){

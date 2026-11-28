@@ -1,0 +1,80 @@
+using System;
+using System.Threading;
+using NUnit.Framework;
+using Orthoverse.DOM;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace Orthoverse.Tests
+{
+    public sealed class DocumentPlacementTests
+    {
+        [Test]
+        public void HostPlacesNewMarkupAndInPlaceNavigationRetainsPose()
+        {
+            var root = new GameObject("Host");
+            try
+            {
+                root.transform.SetPositionAndRotation(new Vector3(5, 2, -3), Quaternion.Euler(0, 35, 0));
+                var manager = root.AddComponent<DocumentManager>();
+                var baseUri = new Uri("https://example.org/exhibit/main.homl");
+                var pose = new Pose(new Vector3(1, 2, 3), Quaternion.Euler(10, 20, 0));
+                var marker = new object();
+                int placements = 0;
+                manager.ResolvePlacement = (document, source, origin, parameter) =>
+                {
+                    placements++;
+                    Assert.That(parameter, Is.SameAs(marker));
+                    Assert.That(source, Is.Null);
+                    Assert.That(origin, Is.EqualTo(Vector3.zero));
+                    Assert.That(document.uri, Is.EqualTo(baseUri));
+                    Assert.That(document.gameObject.activeSelf, Is.False);
+                    return pose;
+                };
+
+                var container = manager.OpenMarkupAsync("<a-scene></a-scene>", baseUri, parameter: marker)
+                    .GetAwaiter().GetResult();
+                var previous = container.GetCurrent();
+                var nextBase = new Uri(baseUri, "next.homl");
+                var updated = manager.OpenMarkupAsync("<a-scene></a-scene>", nextBase, previous, OpenMode.self)
+                    .GetAwaiter().GetResult();
+
+                Assert.That(updated, Is.SameAs(container));
+                Assert.That(placements, Is.EqualTo(1));
+                Assert.That(container.transform.parent, Is.SameAs(root.transform));
+                Assert.That(container.transform.localPosition, Is.EqualTo(pose.position));
+                Assert.That(Quaternion.Angle(container.transform.localRotation, pose.rotation), Is.LessThan(0.001f));
+                Assert.That(previous.gameObject.activeSelf, Is.False);
+                Assert.That(container.GetCurrent().uri, Is.EqualTo(nextBase));
+
+                container.prev();
+                Assert.That(container.GetCurrent(), Is.SameAs(previous));
+                Assert.That(previous.gameObject.activeSelf, Is.True);
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
+        public void CanceledOpenDoesNotInvokePlacementOrCreateAContainer()
+        {
+            var root = new GameObject("Host");
+            try
+            {
+                var manager = root.AddComponent<DocumentManager>();
+                manager.ResolvePlacement = (_, _, _, _) => throw new AssertionException("Unexpected placement");
+                var token = new CancellationToken(true);
+                Assert.Catch<OperationCanceledException>(() =>
+                    manager.OpenMarkupAsync("<a-scene></a-scene>", new Uri("https://example.org/exhibit.homl"),
+                        cancellationToken: token).GetAwaiter().GetResult());
+                Assert.That(root.transform.childCount, Is.Zero);
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
+    }
+}

@@ -15,6 +15,9 @@ namespace Orthoverse
 
     public delegate void postLinkAction(EntityBase entity);
 
+    /// <summary>Returns a pose in the DocumentManager's local space for a newly opened container.</summary>
+    public delegate Pose DocumentPlacement(Document document, Document source, Vector3 origin, object parameter);
+
     public enum OpenMode{
         blank,
         self
@@ -33,7 +36,8 @@ namespace Orthoverse
         public static int DocumentLayer;
 
 
-//        private static Container currentContainer;
+        public DocumentPlacement ResolvePlacement { get; set; }
+
         private postInitDocument _postInitDocument;
 
         public void setPostInitDocumentDelegate(postInitDocument _p){
@@ -71,15 +75,34 @@ namespace Orthoverse
             Document source, string address, OpenMode mode, object parameter = null,
             CancellationToken cancellationToken = default)
         {
+            var uri = source == null ? new Uri(address) : new Uri(source.uri, address);
+            return await OpenDocument(source, uri, mode, parameter, null, cancellationToken);
+        }
+
+        /// <summary>Opens supplied HOML and uses its absolute base URI to resolve links and assets.</summary>
+        public UniTask<Container> OpenMarkupAsync(string markup, Uri baseUri, Document source = null,
+            OpenMode mode = OpenMode.blank, object parameter = null, CancellationToken cancellationToken = default)
+        {
+            if (markup == null)
+                throw new ArgumentNullException(nameof(markup));
+            if (baseUri == null || !baseUri.IsAbsoluteUri)
+                throw new ArgumentException("The document base URI must be absolute.", nameof(baseUri));
+
+            return OpenDocument(source, baseUri, mode, parameter, markup, cancellationToken);
+        }
+
+        private async UniTask<Container> OpenDocument(
+            Document source, Uri uri, OpenMode mode, object parameter, string markup,
+            CancellationToken cancellationToken)
+        {
             if (mode != OpenMode.blank && mode != OpenMode.self)
                 throw new ArgumentOutOfRangeException(nameof(mode));
 
-            var uri = source == null ? new Uri(address) : new Uri(source.uri, address);
             var target = mode == OpenMode.self && source != null
                 ? source.GetComponentInParent<Container>()
                 : null;
             var origin = source != null && source.transform.parent != null
-                ? source.transform.parent.localPosition
+                ? transform.InverseTransformPoint(source.transform.parent.position)
                 : Vector3.zero;
             var targetLifetime = target != null ? target.destroyCancellationToken : default;
 
@@ -88,22 +111,24 @@ namespace Orthoverse
             var token = lifetime.Token;
             token.ThrowIfCancellationRequested();
 
-            string markup;
             GameObject errorPrefab = null;
-            try
+            if (markup == null)
             {
-                using var request = UnityWebRequest.Get(uri);
-                await request.SendWebRequest().WithCancellation(token);
-                markup = request.downloadHandler.text;
-            }
-            catch (UnityWebRequestException error)
-            {
-                errorPrefab = error.ResponseCode == 404 ? Cube404 : CubeError;
-                if (errorPrefab == null)
-                    throw;
+                try
+                {
+                    using var request = UnityWebRequest.Get(uri);
+                    await request.SendWebRequest().WithCancellation(token);
+                    markup = request.downloadHandler.text;
+                }
+                catch (UnityWebRequestException error)
+                {
+                    errorPrefab = error.ResponseCode == 404 ? Cube404 : CubeError;
+                    if (errorPrefab == null)
+                        throw;
 
-                Debug.LogException(error);
-                markup = "";
+                    Debug.LogException(error);
+                    markup = "";
+                }
             }
 
             var document = await p.parse(uri, markup, token);
@@ -124,9 +149,12 @@ namespace Orthoverse
 
                 if (target == null)
                 {
+                    var pose = ResolvePlacement?.Invoke(document, source, origin, parameter) ??
+                        new Pose(Placement.PlacementManager.GetNewPosition(origin), Quaternion.identity);
+                    token.ThrowIfCancellationRequested();
                     created = new GameObject("Container").AddComponent<Container>();
                     created.transform.SetParent(transform, false);
-                    created.transform.localPosition = Placement.PlacementManager.GetNewPosition(origin);
+                    created.transform.SetLocalPositionAndRotation(pose.position, pose.rotation);
                     target = created;
                 }
 
