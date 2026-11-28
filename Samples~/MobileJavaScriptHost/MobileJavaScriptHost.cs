@@ -39,6 +39,9 @@ namespace Orthoverse.Samples
         private Container container;
         [Tooltip("Optional host-owned HTTPS endpoint returning the plain-text value 0.6 for the smoke test.")]
         [SerializeField] private string readingEndpoint;
+        [Tooltip("Wait for a ray supplied by the host input system instead of simulating selection.")]
+        [SerializeField] private bool useHostPointer;
+        private bool hostPointerReady;
 #if UNITY_IOS && HOML_EXPERIMENTAL_IOS_WORKER
         [SerializeField] private TextAsset workerLauncher;
 #endif
@@ -60,6 +63,24 @@ namespace Orthoverse.Samples
 #if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
             OpenExample().Forget(Debug.LogException);
 #endif
+        }
+
+        /// <summary>Forwards a selection ray from the host's XR or touch input handler.</summary>
+        public void SelectFromHostRay(Ray ray)
+        {
+            if (!hostPointerReady || !isActiveAndEnabled)
+                return;
+
+            var beam = GetComponent<BeamInteraction>();
+            const int samplePointerId = 0;
+            try
+            {
+                beam.UpdatePointer(samplePointerId, ray, select: true);
+            }
+            finally
+            {
+                beam.RemovePointer(samplePointerId);
+            }
         }
 
 #if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
@@ -99,9 +120,17 @@ namespace Orthoverse.Samples
                 Debug.Log("HOML sample API result applied to indicator.", this);
                 var beam = GetComponent<BeamInteraction>();
                 beam.AuthorizeJavaScriptClick = entity => entity.transform == indicator;
-                beam.SetPointerTarget(0, document.GetEntityByID("indicator"), select: true);
-                beam.RemovePointer(0);
-                await WaitForPosition(indicator, ClickPosition, "click", lifetime);
+                if (useHostPointer)
+                {
+                    hostPointerReady = true;
+                    Debug.Log("HOML sample ready for host pointer selection.", this);
+                }
+                else
+                {
+                    beam.SetPointerTarget(0, document.GetEntityByID("indicator"), select: true);
+                    beam.RemovePointer(0);
+                }
+                await WaitForPosition(indicator, ClickPosition, "click", lifetime, useHostPointer);
                 Debug.Log("HOML sample click applied to indicator.", this);
             }
             catch
@@ -160,12 +189,12 @@ namespace Orthoverse.Samples
         }
 
         private static async UniTask WaitForPosition(Transform indicator, float position, string action,
-            CancellationToken lifetime)
+            CancellationToken lifetime, bool waitForUser = false)
         {
             var deadline = Time.realtimeSinceStartupAsDouble + 10;
             while (indicator.localPosition.x != position)
             {
-                if (Time.realtimeSinceStartupAsDouble >= deadline)
+                if (!waitForUser && Time.realtimeSinceStartupAsDouble >= deadline)
                     throw new TimeoutException($"HOML sample {action} did not reach the indicator.");
                 await UniTask.Yield(PlayerLoopTiming.Update, lifetime);
             }
@@ -175,6 +204,7 @@ namespace Orthoverse.Samples
 
         private void CloseExample()
         {
+            hostPointerReady = false;
             if (container != null)
             {
                 container.Dispose();
