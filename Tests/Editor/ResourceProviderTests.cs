@@ -89,11 +89,15 @@ namespace Orthoverse.Tests
                             return UniTask.FromResult(Encoding.UTF8.GetBytes(@"<a-assets>
                                 <img id=""paint"" src=""image.png"">
                                 <a-asset-item id=""model"" src=""object.glb""></a-asset-item>
+                                <a-asset-item id=""alias"" src=""./object.glb""></a-asset-item>
+                                <a-asset-item id=""variant"" src=""object.glb#variant""></a-asset-item>
                                 </a-assets><a-scene id=""scene""></a-scene>"));
                         case HomlResourceKind.Texture:
                             return UniTask.FromResult(png);
                         case HomlResourceKind.Asset:
-                            return UniTask.FromResult(new byte[] { 2, 4 });
+                            return UniTask.FromResult(resource.Fragment == "#variant"
+                                ? new byte[] { 6, 8 }
+                                : new byte[] { 2, 4 });
                         default:
                             throw new UnauthorizedAccessException();
                     }
@@ -105,12 +109,15 @@ namespace Orthoverse.Tests
                 {
                     (HomlResourceKind.Markup, uri),
                     (HomlResourceKind.Texture, new Uri(uri, "image.png")),
-                    (HomlResourceKind.Asset, new Uri(uri, "object.glb"))
+                    (HomlResourceKind.Asset, new Uri(uri, "object.glb")),
+                    (HomlResourceKind.Asset, new Uri(uri, "object.glb#variant"))
                 }));
                 Assert.That(document.GetEntityByID("scene"), Is.Not.Null);
                 Assert.That(document.textures["paint"].width, Is.EqualTo(1));
                 Assert.That(document.textures["paint"].isReadable, Is.False);
                 Assert.That(document.assetItems["model"], Is.EqualTo(new byte[] { 2, 4 }));
+                Assert.That(document.assetItems["alias"], Is.SameAs(document.assetItems["model"]));
+                Assert.That(document.assetItems["variant"], Is.EqualTo(new byte[] { 6, 8 }));
             }
             finally
             {

@@ -47,6 +47,7 @@ namespace Orthoverse.DOM
         private Dictionary<string, EntityBase> EntityByID = new Dictionary<string, EntityBase>();
 
         public Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>();
+        /// <summary>Preloaded asset data by ID. Aliases of the same URI share a byte array, which callers should treat as read-only.</summary>
         public Dictionary<string, byte[]> assetItems = new Dictionary<string, byte[]>();
         internal Dictionary<string, Uri> AssetSourceUris { get; } = new Dictionary<string, Uri>();
         private List<UnityEngine.Object> ownedRenderAssets;

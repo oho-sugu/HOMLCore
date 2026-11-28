@@ -105,6 +105,7 @@ namespace Orthoverse
             }
             doc.SetJavaScriptSource(scripts);
 
+            Dictionary<string, byte[]> preloadedAssets = null;
             foreach (var n in markup.Assets){
                 string id;
                 switch(n.Name){
@@ -127,30 +128,35 @@ namespace Orthoverse
                         break;
                     case "a-asset-item":
                         id = n.GetAttribute("id");
-                        if(id != ""){
-                            if(!doc.AssetSourceUris.ContainsKey(id)){
-                                string src = n.GetAttribute("src");
-                                if(src!=""){
-                                    var srcuri = ParseUtil.absoluteUri(doc.uri, src);
-                                    if(srcuri != null) {
-                                        if (string.Equals(n.GetAttribute("preload"), "false", StringComparison.OrdinalIgnoreCase))
-                                        {
-                                            doc.AssetSourceUris.Add(id, srcuri);
-                                            break;
-                                        }
-
-                                        var data = await downloadData(doc.Resources, srcuri, token);
-                                        if (data != null)
-                                        {
-                                            doc.assetItems.Add(id, data);
-                                            doc.AssetSourceUris.Add(id, srcuri);
-                                        }
-                                    }
-                                }
-                            } else {
-                                Debug.Log("Duplicate key for asset-item");
-                            }
+                        if (id.Length == 0)
+                            break;
+                        if (doc.AssetSourceUris.ContainsKey(id))
+                        {
+                            Debug.Log("Duplicate key for asset-item");
+                            break;
                         }
+
+                        var sourceAttribute = n.GetAttribute("src");
+                        if (sourceAttribute.Length == 0)
+                            break;
+                        var assetUri = ParseUtil.absoluteUri(doc.uri, sourceAttribute);
+                        if (assetUri == null)
+                            break;
+
+                        if (!string.Equals(n.GetAttribute("preload"), "false", StringComparison.OrdinalIgnoreCase))
+                        {
+                            preloadedAssets ??= new Dictionary<string, byte[]>(StringComparer.Ordinal);
+                            var address = assetUri.AbsoluteUri;
+                            if (!preloadedAssets.TryGetValue(address, out var data))
+                            {
+                                data = await downloadData(doc.Resources, assetUri, token);
+                                if (data == null)
+                                    break;
+                                preloadedAssets.Add(address, data);
+                            }
+                            doc.assetItems.Add(id, data);
+                        }
+                        doc.AssetSourceUris.Add(id, assetUri);
                         break;
                     default:
                         break;
