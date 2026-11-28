@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
+using System.Threading;
+using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using Orthoverse.DOM;
 using Orthoverse.DOM.Entity;
@@ -48,9 +50,69 @@ namespace Orthoverse.Tests
             }
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void JavaScriptApiResponseRespectsDocumentLifetime(bool disposeWhilePending)
+        {
+            const string source = "<script>function start() {}</script>";
+            var document = Parser.getInstance().parse(new Uri("https://example.org/api.homl"), source)
+                .GetAwaiter().GetResult();
+            try
+            {
+                var runtime = new SceneRuntime();
+                var pending = new UniTaskCompletionSource<string>();
+                CancellationToken operationToken = default;
+                var operations = new Dictionary<string, HomlApiOperation>
+                {
+                    ["read"] = (payload, token) =>
+                    {
+                        operationToken = token;
+                        return pending.Task;
+                    }
+                };
+                document.AttachJavaScriptRuntime(runtime, operations: operations);
+                document.gameObject.SetActive(true);
+                var tick = typeof(Document).GetMethod("TickScheduledWork", BindingFlags.Instance | BindingFlags.NonPublic);
+                tick.Invoke(document, new object[] { 0d });
+                runtime.Receive(@"{""requests"":[],""apiRequest"":{""id"":1,""name"":""read"",""payload"":""""}}");
+                Assert.That(operationToken.CanBeCanceled, Is.True);
+                Assert.That(runtime.Completion, Is.Null);
+
+                document.SetScriptSchedule(true);
+                if (disposeWhilePending)
+                {
+                    document.Dispose();
+                    Assert.That(operationToken.IsCancellationRequested, Is.True);
+                    pending.TrySetResult("late");
+                    runtime.Tick();
+                    Assert.That(runtime.Completion, Is.Null);
+                    return;
+                }
+
+                pending.TrySetResult("ready");
+                tick.Invoke(document, new object[] { 1d });
+                Assert.That(operationToken.IsCancellationRequested, Is.False);
+                Assert.That(runtime.Completion, Is.Null);
+                document.SetScriptSchedule(false);
+                tick.Invoke(document, new object[] { 2d });
+                Assert.That(runtime.Completion, Does.Contain("\"ready\""));
+                tick.Invoke(document, new object[] { 3d });
+                Assert.That(runtime.Completion, Is.Null);
+            }
+            finally
+            {
+                if (document != null)
+                    document.Dispose();
+            }
+        }
+
         private sealed class SceneRuntime : IHomlJavaScriptSceneRuntime
         {
+            private const BindingFlags BridgeMethods = BindingFlags.Instance | BindingFlags.NonPublic;
+            private static readonly Type BridgeType = typeof(Document).Assembly.GetType("Orthoverse.DOM.HomlJavaScriptMessages");
+            private IDisposable bridge;
             internal HomlSetVisible SetVisible { get; private set; }
+            internal string Completion { get; private set; }
 
             public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition) =>
                 throw new NotSupportedException();
@@ -59,10 +121,20 @@ namespace Orthoverse.Tests
                 throw new NotSupportedException();
 
             public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition,
-                HomlCallApi callApi, HomlSetVisible setVisible) => SetVisible = setVisible;
+                HomlCallApi callApi, HomlSetVisible setVisible)
+            {
+                SetVisible = setVisible;
+                bridge = (IDisposable)Activator.CreateInstance(BridgeType, BridgeMethods, null,
+                    new object[] { setPosition, callApi, setVisible }, null);
+            }
 
-            public void Tick() { }
-            public void Dispose() { }
+            internal void Receive(string payload) =>
+                BridgeType.GetMethod("ApplyReply", BridgeMethods).Invoke(bridge, new object[] { payload });
+
+            public void Tick() =>
+                Completion = (string)BridgeType.GetMethod("TakeCompletion", BridgeMethods).Invoke(bridge, null);
+
+            public void Dispose() => bridge?.Dispose();
         }
 
         [Test]

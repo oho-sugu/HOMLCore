@@ -77,7 +77,7 @@ namespace Orthoverse.DOM
         internal const string RunStart = "if (typeof start === 'function') start();\nglobalThis.__homlDrain();";
         internal const string RunUpdate = "if (typeof update === 'function') update();\nglobalThis.__homlDrain();";
 
-        private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
+        private CancellationTokenSource lifetime;
         private readonly HomlSetPosition setPosition;
         private readonly HomlSetVisible setVisible;
         private readonly HomlCallApi callApi;
@@ -149,7 +149,10 @@ namespace Orthoverse.DOM
                     !string.IsNullOrEmpty(request.name) && request.name.Length <= 64 &&
                     request.payload != null && request.payload.Length <= 1024)
                 {
-                    var value = await callApi(request.name, request.payload, lifetime.Token);
+                    lifetime ??= new CancellationTokenSource();
+                    var token = lifetime.Token;
+                    var value = await callApi(request.name, request.payload, token)
+                        .AttachExternalCancellation(token);
                     if (value != null && value.Length <= 4096)
                     {
                         completion.ok = true;
@@ -177,11 +180,12 @@ namespace Orthoverse.DOM
             apiReply = null;
             try
             {
-                lifetime.Cancel();
+                lifetime?.Cancel();
             }
             finally
             {
-                lifetime.Dispose();
+                lifetime?.Dispose();
+                lifetime = null;
             }
         }
 
