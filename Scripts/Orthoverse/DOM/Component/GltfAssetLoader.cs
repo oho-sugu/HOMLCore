@@ -53,7 +53,8 @@ namespace Orthoverse.DOM.Component
         {
             private readonly Uri modelUri;
             private readonly HomlResourceAccess access;
-            private readonly Dictionary<Uri, byte[]> resources = new Dictionary<Uri, byte[]>();
+            private readonly Dictionary<string, byte[]> resources =
+                new Dictionary<string, byte[]>(StringComparer.Ordinal);
 
             internal DownloadedResources(Uri modelUri, HomlResourceAccess access)
             {
@@ -67,14 +68,15 @@ namespace Orthoverse.DOM.Component
                     return;
 
                 var uri = GltfModel.ResolveModelUri(modelUri, reference);
-                if (!resources.ContainsKey(uri))
-                    resources.Add(uri, await access.ReadBytes(uri, HomlResourceKind.ModelDependency, token));
+                var address = uri.AbsoluteUri;
+                if (!resources.ContainsKey(address))
+                    resources.Add(address, await access.ReadBytes(uri, HomlResourceKind.ModelDependency, token));
             }
 
             public ArraySegment<byte> Get(string reference)
             {
                 var uri = GltfModel.ResolveModelUri(modelUri, reference);
-                if (!resources.TryGetValue(uri, out var bytes))
+                if (!resources.TryGetValue(uri.AbsoluteUri, out var bytes))
                     throw new InvalidOperationException("The glTF importer requested an undeclared resource.");
 
                 return new ArraySegment<byte>(bytes);

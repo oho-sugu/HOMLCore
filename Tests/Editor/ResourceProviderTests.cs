@@ -164,11 +164,17 @@ namespace Orthoverse.Tests
                     if (kind == HomlResourceKind.Model || kind == HomlResourceKind.Asset)
                     {
                         const string gltf = @"{ ""asset"": { ""version"": ""2.0"" },
-                            ""buffers"": [{ ""uri"": ""mesh.bin"", ""byteLength"": 12 }] }";
+                            ""buffers"": [
+                                { ""uri"": ""mesh.bin"", ""byteLength"": 12 },
+                                { ""uri"": ""./mesh.bin"", ""byteLength"": 12 },
+                                { ""uri"": ""mesh.bin#variant"", ""byteLength"": 12 }
+                            ] }";
                         return UniTask.FromResult(Encoding.UTF8.GetBytes(gltf));
                     }
 
-                    throw new UnauthorizedAccessException("Model dependency rejected");
+                    if (resource.Fragment == "#variant")
+                        throw new UnauthorizedAccessException("Model dependency rejected");
+                    return UniTask.FromResult(new byte[12]);
                 };
 
                 var markup = deferred
@@ -181,10 +187,11 @@ namespace Orthoverse.Tests
                 var entity = document.GetEntityByID("model");
                 LogAssert.Expect(LogType.Exception, new Regex("UnauthorizedAccessException: Model dependency rejected"));
                 entity.event_start.Invoke(entity);
-                Assert.That(requests, Is.EqualTo(new[]
+                Assert.That(requests.ConvertAll(request => (request.Item1, request.Item2.AbsoluteUri)), Is.EqualTo(new[]
                 {
-                    (deferred ? HomlResourceKind.Asset : HomlResourceKind.Model, new Uri(uri, "assets/model.gltf")),
-                    (HomlResourceKind.ModelDependency, new Uri(uri, "assets/mesh.bin"))
+                    (deferred ? HomlResourceKind.Asset : HomlResourceKind.Model, new Uri(uri, "assets/model.gltf").AbsoluteUri),
+                    (HomlResourceKind.ModelDependency, new Uri(uri, "assets/mesh.bin").AbsoluteUri),
+                    (HomlResourceKind.ModelDependency, new Uri(uri, "assets/mesh.bin#variant").AbsoluteUri)
                 }));
                 Assert.That(entity.transform.childCount, Is.Zero);
                 Assert.That(document.assetItems, Is.Empty);
