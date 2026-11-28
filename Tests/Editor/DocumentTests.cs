@@ -48,7 +48,15 @@ namespace Orthoverse.Tests
                 beam.SetPointerTarget(1, button, select: true);
                 beam.AuthorizeJavaScriptClick = null;
                 Assert.That(runtime.TakeUpdate(), Does.Not.Contain("onClick"));
-                Assert.That(nativeClicks, Is.EqualTo(3));
+                beam.AuthorizeJavaScriptClick = _ => true;
+                beam.SetPointerTarget(1, button, select: true);
+                beam.AuthorizeJavaScriptClick = _ => throw new InvalidOperationException("Click policy failed.");
+                LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("Click policy failed"));
+                Assert.That(runtime.TakeUpdate(), Does.Contain("typeof update").And.Not.Contain("onClick"));
+                beam.AuthorizeJavaScriptClick = _ => true;
+                beam.SetPointerTarget(1, button, select: true);
+                Assert.That(runtime.TakeUpdate(), Does.Contain("onClick"));
+                Assert.That(nativeClicks, Is.EqualTo(5));
                 var panel = document.GetEntityByID("panel").gameObject;
                 panel.SetActive(false);
                 Assert.That(document.TryQueueJavaScriptClick("button"), Is.False);

@@ -133,13 +133,26 @@ namespace Orthoverse.Interaction
             {
                 entity.OnClickHandler();
                 if (entity != null && entity.isActiveAndEnabled && entity.rootDocument != null &&
-                    !string.IsNullOrEmpty(entity.DocumentId) && AuthorizeJavaScriptClick?.Invoke(entity) == true &&
+                    !string.IsNullOrEmpty(entity.DocumentId) && CanForwardClick(entity) &&
                     entity != null && entity.isActiveAndEnabled && entity.rootDocument != null)
                     entity.rootDocument.TryQueueJavaScriptClick(entity.DocumentId,
-                        () => this != null && isActiveAndEnabled && AuthorizeJavaScriptClick?.Invoke(entity) == true);
+                        () => CanForwardClick(entity));
             }
             else if (target is Document document)
                 document.OnClickHandler();
+        }
+
+        private bool CanForwardClick(EntityBase entity)
+        {
+            try
+            {
+                return this != null && isActiveAndEnabled && AuthorizeJavaScriptClick?.Invoke(entity) == true;
+            }
+            catch (Exception error)
+            {
+                Debug.LogException(error, this);
+                return false;
+            }
         }
 
         private void OnDisable()
