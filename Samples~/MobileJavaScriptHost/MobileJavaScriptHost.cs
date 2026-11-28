@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using Cysharp.Threading.Tasks;
 using Orthoverse.DOM;
+using Orthoverse.Interaction;
 using UnityEngine;
 
 namespace Orthoverse.Samples
@@ -12,10 +14,11 @@ namespace Orthoverse.Samples
     /// iOS uses JavaScriptCore for the trusted script embedded in this sample.
     /// Assign an unlit material asset to the DocumentManager's Flat Material Template
     /// so its shader is included in the player build.</remarks>
-    [RequireComponent(typeof(DocumentManager))]
+    [RequireComponent(typeof(DocumentManager), typeof(BeamInteraction))]
     public sealed class MobileJavaScriptHost : MonoBehaviour
     {
         private const float ExpectedPosition = 0.6f;
+        private const float ClickPosition = 1.2f;
         private const string Markup = @"<a-scene>
             <a-box id=""indicator"" material=""shader: flat; color: #4CC3D9""></a-box>
             <script>const readingOperation = 'sample.reading';</script>
@@ -23,6 +26,9 @@ namespace Orthoverse.Samples
                 function start() {
                     homl.callApi(readingOperation, 'desk').then(value =>
                         homl.setPosition('indicator', Number(value), 0, 0));
+                }
+                function onClick(id) {
+                    if (id === 'indicator') homl.setPosition(id, 1.2, 0, 0);
                 }
             </script>
             </a-scene>";
@@ -86,14 +92,14 @@ namespace Orthoverse.Samples
                 document.AttachJavaScriptRuntime(pendingRuntime, id => id == "indicator", operations);
                 pendingRuntime = null;
                 var indicator = document.GetEntityByID("indicator").transform;
-                var deadline = Time.realtimeSinceStartupAsDouble + 10;
-                while (indicator.localPosition.x != ExpectedPosition)
-                {
-                    if (Time.realtimeSinceStartupAsDouble >= deadline)
-                        throw new TimeoutException("HOML sample API result did not reach the indicator.");
-                    await UniTask.Yield(PlayerLoopTiming.Update, lifetime);
-                }
+                await WaitForPosition(indicator, ExpectedPosition, "API result", lifetime);
                 Debug.Log("HOML sample API result applied to indicator.", this);
+                var beam = GetComponent<BeamInteraction>();
+                beam.AuthorizeJavaScriptClick = entity => entity.transform == indicator;
+                beam.SetPointerTarget(0, document.GetEntityByID("indicator"), select: true);
+                beam.RemovePointer(0);
+                await WaitForPosition(indicator, ClickPosition, "click", lifetime);
+                Debug.Log("HOML sample click applied to indicator.", this);
             }
             catch
             {
@@ -103,6 +109,18 @@ namespace Orthoverse.Samples
             finally
             {
                 pendingRuntime?.Dispose();
+            }
+        }
+
+        private static async UniTask WaitForPosition(Transform indicator, float position, string action,
+            CancellationToken lifetime)
+        {
+            var deadline = Time.realtimeSinceStartupAsDouble + 10;
+            while (indicator.localPosition.x != position)
+            {
+                if (Time.realtimeSinceStartupAsDouble >= deadline)
+                    throw new TimeoutException($"HOML sample {action} did not reach the indicator.");
+                await UniTask.Yield(PlayerLoopTiming.Update, lifetime);
             }
         }
 #endif
