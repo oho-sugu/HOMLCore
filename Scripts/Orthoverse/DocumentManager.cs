@@ -42,6 +42,8 @@ namespace Orthoverse
 
         public DocumentPlacement ResolvePlacement { get; set; }
         public HomlResourceProvider ResourceProvider { get; set; }
+        [Min(1)]
+        public int DefaultHistoryLimit = Container.DefaultHistoryLimit;
 
         private postInitDocument _postInitDocument;
 
@@ -157,6 +159,7 @@ namespace Orthoverse
                         new Pose(Placement.PlacementManager.GetNewPosition(origin), Quaternion.identity);
                     token.ThrowIfCancellationRequested();
                     created = new GameObject("Container").AddComponent<Container>();
+                    created.HistoryLimit = Math.Max(1, DefaultHistoryLimit);
                     created.transform.SetParent(transform, false);
                     created.transform.SetLocalPositionAndRotation(pose.position, pose.rotation);
                     target = created;

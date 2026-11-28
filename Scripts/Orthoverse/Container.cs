@@ -1,5 +1,4 @@
-using System.Collections;
-using System.Collections.ObjectModel;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -12,46 +11,48 @@ namespace Orthoverse
         private readonly LinkedList<Document> documents = new LinkedList<Document>();
 
         private LinkedListNode<Document> current;
-        private const int MAX_COUNT = 10;
+        internal const int DefaultHistoryLimit = 10;
+        private int historyLimit = DefaultHistoryLimit;
         private bool proximityPaused;
         private double proximityUpdateInterval;
 
-        private void RemoveAfter(LinkedListNode<Document> kokokara){
-            if(kokokara.Next != null){
-                RemoveAfter(kokokara.Next);
+        /// <summary>Maximum live documents in this container, including the current document.</summary>
+        public int HistoryLimit
+        {
+            get => historyLimit;
+            set
+            {
+                if (value < 1)
+                    throw new ArgumentOutOfRangeException(nameof(value), "History must include the current document.");
+                historyLimit = value;
+                TrimHistory();
             }
-
-            var d = kokokara.Value;
-            kokokara.List.Remove(d);
-            d.Dispose();
-
-            return;
         }
 
-        public void Add(Document d){
-            if(current != null){
+        private void RemoveDocument(LinkedListNode<Document> node)
+        {
+            documents.Remove(node);
+            node.Value.Dispose();
+        }
+
+        private void TrimHistory()
+        {
+            while (documents.Count > historyLimit)
+                RemoveDocument(documents.First == current ? documents.Last : documents.First);
+        }
+
+        public void Add(Document d)
+        {
+            if (current != null)
+            {
                 current.Value.SetActive(false);
-                if(current.Next == null){
-                    documents.AddLast(d);
-                    current = documents.Last;
-                    ActivateCurrent();
-                } else {
-                    documents.AddAfter(current, d);
-                    current = current.Next;
-                    ActivateCurrent();
-                    RemoveAfter(current.Next);
-                }
-            } else {
-                documents.AddLast(d);
-                current = documents.Last;
-                ActivateCurrent();
+                while (current.Next != null)
+                    RemoveDocument(documents.Last);
             }
 
-            if(documents.Count > MAX_COUNT){
-                var f = documents.First.Value;
-                documents.RemoveFirst();
-                f.Dispose();
-            }
+            current = documents.AddLast(d);
+            TrimHistory();
+            ActivateCurrent();
         }
 
         private bool hasNext(){

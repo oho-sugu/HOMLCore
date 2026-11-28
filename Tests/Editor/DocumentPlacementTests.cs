@@ -10,6 +10,46 @@ namespace Orthoverse.Tests
     public sealed class DocumentPlacementTests
     {
         [Test]
+        public void HistoryLimitEvictsDocumentsWithoutChangingCurrent()
+        {
+            var root = new GameObject("Host");
+            try
+            {
+                var manager = root.AddComponent<DocumentManager>();
+                manager.DefaultHistoryLimit = 3;
+                var uri = new Uri("https://example.org/world.homl");
+                Container Open(Document previous = null) =>
+                    manager.OpenMarkupAsync("<a-scene></a-scene>", uri, previous, OpenMode.self)
+                        .GetAwaiter().GetResult();
+
+                var container = Open();
+                var first = container.GetCurrent();
+                Open(first);
+                var second = container.GetCurrent();
+                Open(second);
+                var third = container.GetCurrent();
+                Assert.That(container.HistoryLimit, Is.EqualTo(3));
+                container.prev();
+
+                container.HistoryLimit = 1;
+                Assert.That(first == null, Is.True);
+                Assert.That(third == null, Is.True);
+                Assert.That(container.GetCurrent(), Is.SameAs(second));
+                Assert.That(second.gameObject.activeSelf, Is.True);
+                container.prev();
+                container.next();
+                Assert.That(container.GetCurrent(), Is.SameAs(second));
+
+                Open(second);
+                Assert.That(second == null, Is.True);
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
         public void HostPlacesNewMarkupAndInPlaceNavigationRetainsPose()
         {
             var root = new GameObject("Host");
