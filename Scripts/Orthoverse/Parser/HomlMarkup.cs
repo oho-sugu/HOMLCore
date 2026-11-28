@@ -47,7 +47,7 @@ namespace Orthoverse
                 if (node.NodeType != HtmlNodeType.Element)
                     continue;
 
-                if (node.Name == "a-image")
+                if (node.Name == "a-image" || node.Name == "a-curvedimage")
                 {
                     var source = node.GetAttributeValue("src", "").Trim();
                     if (source.Length > 0 && source[0] != '#')

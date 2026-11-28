@@ -204,7 +204,8 @@ namespace Orthoverse.Tests
                 const string markup = @"<a-assets><img id=""logo"" src=""logo.png""></a-assets>
                     <a-image id=""logo-panel"" src=""#logo""></a-image>
                     <a-image id=""panel"" width=""3"" height=""2"" src=""images/panel.png""></a-image>
-                    <a-image id=""copy"" src=""./images/panel.png""></a-image>";
+                    <a-curvedimage id=""copy"" radius=""3"" height=""2"" theta-start=""90"" theta-length=""90""
+                        segments-radial=""4"" segments-height=""2"" src=""./images/panel.png""></a-curvedimage>";
                 var document = manager.OpenMarkupAsync(markup, uri).GetAwaiter().GetResult().GetCurrent();
 
                 var panel = document.GetEntityByID("panel");
@@ -215,6 +216,14 @@ namespace Orthoverse.Tests
                 Assert.That(panel.GetComponent<MeshFilter>().sharedMesh.bounds.size, Is.EqualTo(new Vector3(3, 2, 0)));
                 Assert.That(panelMaterial.shader.name, Does.Contain("Unlit"));
                 Assert.That(panelMaterial.mainTexture, Is.Not.Null);
+                Assert.That(copy, Is.TypeOf<ACurvedImage>());
+                var curvedMesh = copy.GetComponent<MeshFilter>().sharedMesh;
+                Assert.That(curvedMesh.vertexCount, Is.EqualTo(30));
+                Assert.That(curvedMesh.triangles.Length, Is.EqualTo(96));
+                Assert.That(curvedMesh.vertices[0].x, Is.EqualTo(3).Within(0.001f));
+                Assert.That(curvedMesh.bounds.size.y, Is.EqualTo(2).Within(0.001f));
+                Assert.That(curvedMesh.normals[15], Is.EqualTo(-curvedMesh.normals[0]));
+                Assert.That(curvedMesh.uv[15], Is.EqualTo(curvedMesh.uv[0]));
                 Assert.That(copy.GetComponent<MeshRenderer>().sharedMaterial.mainTexture, Is.SameAs(panelMaterial.mainTexture));
                 Assert.That(logo.GetComponent<MeshRenderer>().sharedMaterial.mainTexture, Is.SameAs(document.textures["logo"]));
                 Assert.That(requests, Is.EqualTo(new[] { new Uri(uri, "logo.png"), new Uri(uri, "images/panel.png") }));

@@ -49,6 +49,9 @@ namespace Orthoverse.DOM.Component
                 case "cylinder":
                     cylinderGen(ref mesh, e.gameObject);
                     break;
+                case "curvedimage":
+                    cylinderGen(ref mesh, e.gameObject, curvedImage: true);
+                    break;
                 case "cone":
                     coneGen(ref mesh, e.gameObject);
                     break;
@@ -146,17 +149,28 @@ namespace Orthoverse.DOM.Component
             bc.isTrigger = true;
             bc.enabled = false;
         }
-        private void cylinderGen(ref UnityEngine.Mesh mesh, GameObject go){
+        private void cylinderGen(ref UnityEngine.Mesh mesh, GameObject go, bool curvedImage = false){
             string value;
-            float radius = attrDic.TryGetValue("radius", out value) ? ParseUtil.ParseNumber(value) : 1f;
-            float height = attrDic.TryGetValue("height", out value) ? ParseUtil.ParseNumber(value) : 2f;
-            float segmentsRadial = attrDic.TryGetValue("segmentsRadial", out value) ? ParseUtil.ParseNumber(value) : 36f;
+            float radius = attrDic.TryGetValue("radius", out value) ? ParseUtil.ParseNumber(value) : (curvedImage ? 2f : 1f);
+            float height = attrDic.TryGetValue("height", out value) ? ParseUtil.ParseNumber(value) : (curvedImage ? 1f : 2f);
+            float segmentsRadial = attrDic.TryGetValue("segmentsRadial", out value) ? ParseUtil.ParseNumber(value) : (curvedImage ? 48f : 36f);
             float segmentsHeight = attrDic.TryGetValue("segmentsHeight", out value) ? ParseUtil.ParseNumber(value) : 18f;
-            bool openEnded = attrDic.TryGetValue("openEnded", out value) ? bool.Parse(value) : false;   
+            bool openEnded = attrDic.TryGetValue("openEnded", out value) ? bool.Parse(value) : curvedImage;
             float thetaStart = attrDic.TryGetValue("thetaStart", out value) ? ParseUtil.ParseNumber(value) : 0f;
-            float thetaLength = attrDic.TryGetValue("thetaLength", out value) ? ParseUtil.ParseNumber(value) : 360f;
+            float thetaLength = attrDic.TryGetValue("thetaLength", out value) ? ParseUtil.ParseNumber(value) : (curvedImage ? 270f : 360f);
 
-            CylinderGeometry.getVertices(ref mesh, height, openEnded, radius, radius, Mathf.FloorToInt(segmentsRadial), Mathf.FloorToInt(segmentsHeight),thetaStart,thetaLength);
+            if (curvedImage)
+            {
+                if (radius <= 0f || height <= 0f || thetaLength <= 0f || thetaLength > 360f)
+                    throw new System.FormatException("Curved images require positive dimensions and an arc within 360 degrees.");
+                thetaStart %= 360f;
+                segmentsRadial = Mathf.Clamp(segmentsRadial, 3f, 128f);
+                segmentsHeight = Mathf.Clamp(segmentsHeight, 1f, 128f);
+            }
+
+            CylinderGeometry.getVertices(ref mesh, height, openEnded, radius, radius,
+                Mathf.FloorToInt(segmentsRadial), Mathf.FloorToInt(segmentsHeight), thetaStart, thetaLength,
+                doubleSided: curvedImage);
 
             mesh.RecalculateBounds();
 
