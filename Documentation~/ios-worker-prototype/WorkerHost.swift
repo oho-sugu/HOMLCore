@@ -65,6 +65,15 @@ final class WorkerHost: NSObject, WKNavigationDelegate {
         }
     }
 
+    func waitUntilReady() async throws {
+        let deadline = ProcessInfo.processInfo.systemUptime + 10
+        while !isReady && launcherError == nil && ProcessInfo.processInfo.systemUptime < deadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        if let launcherError { throw launcherError }
+        guard isReady else { throw HostError.launcherUnavailable }
+    }
+
     func evaluate(id: String, command: [String: Any]) async throws -> String {
         let reply = try await call(
             "return await globalThis.homlWorkerHost.evaluate(id, command);",

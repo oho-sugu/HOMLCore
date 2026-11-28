@@ -31,17 +31,7 @@ final class WorkerHostTests: XCTestCase {
         let bundle = Bundle(for: WorkerHostTests.self)
         let url = try XCTUnwrap(bundle.url(forResource: "homl-worker-launcher", withExtension: "html"))
         let host = WorkerHost(bundledLauncherHTML: try String(contentsOf: url, encoding: .utf8))
-        let deadline = ProcessInfo.processInfo.systemUptime + 10
-        while !host.isReady && host.launcherError == nil &&
-            ProcessInfo.processInfo.systemUptime < deadline {
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
-        if let error = host.launcherError {
-            throw error
-        }
-        guard host.isReady else {
-            throw WorkerHost.HostError.launcherUnavailable
-        }
+        try await host.waitUntilReady()
         return host
     }
 
