@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using Orthoverse.DOM;
 using Orthoverse.Interaction;
 using UnityEngine;
+using UnityEngine.Networking;
 
 namespace Orthoverse.Samples
 {
@@ -34,6 +37,8 @@ namespace Orthoverse.Samples
             </a-scene>";
 
         private Container container;
+        [Tooltip("Optional host-owned HTTPS endpoint returning the plain-text value 0.6 for the smoke test.")]
+        [SerializeField] private string readingEndpoint;
 #if UNITY_IOS && HOML_EXPERIMENTAL_IOS_WORKER
         [SerializeField] private TextAsset workerLauncher;
 #endif
@@ -85,16 +90,7 @@ namespace Orthoverse.Samples
                 manager.ResolvePlacement ??= (_, _, _, _) => new Pose(Vector3.forward * 2, Quaternion.identity);
                 container = await manager.OpenMarkupAsync(Markup, new Uri("https://example.org/sample.homl"),
                     cancellationToken: lifetime);
-                var operations = new Dictionary<string, HomlApiOperation>
-                {
-                    ["sample.reading"] = (payload, token) =>
-                    {
-                        token.ThrowIfCancellationRequested();
-                        if (payload != "desk")
-                            throw new UnauthorizedAccessException();
-                        return UniTask.FromResult("0.6");
-                    }
-                };
+                var operations = new Dictionary<string, HomlApiOperation> { ["sample.reading"] = ReadDesk };
                 var document = container.GetCurrent();
                 document.AttachJavaScriptRuntime(pendingRuntime, id => id == "indicator", operations);
                 pendingRuntime = null;
@@ -118,6 +114,50 @@ namespace Orthoverse.Samples
                 pendingRuntime?.Dispose();
             }
         }
+#endif
+
+        private async UniTask<string> ReadDesk(string payload, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            if (payload != "desk")
+                throw new UnauthorizedAccessException();
+            if (string.IsNullOrWhiteSpace(readingEndpoint))
+                return "0.6";
+            if (!Uri.TryCreate(readingEndpoint, UriKind.Absolute, out var endpoint) ||
+                endpoint.Scheme != Uri.UriSchemeHttps || endpoint.UserInfo.Length != 0)
+                throw new InvalidOperationException("The reading endpoint must be an HTTPS URL without user information.");
+
+            var body = new ReadingBody();
+            using var request = new UnityWebRequest(endpoint, UnityWebRequest.kHttpVerbGET, body, null);
+            request.redirectLimit = 0;
+            request.timeout = 5;
+            await request.SendWebRequest().WithCancellation(token);
+            return body.ReadNumber();
+        }
+
+        private sealed class ReadingBody : DownloadHandlerScript
+        {
+            private readonly byte[] body = new byte[64];
+            private int length;
+
+            protected override bool ReceiveData(byte[] data, int dataLength)
+            {
+                if (data == null || dataLength > body.Length - length)
+                    return false;
+                Buffer.BlockCopy(data, 0, body, length, dataLength);
+                length += dataLength;
+                return true;
+            }
+
+            internal string ReadNumber()
+            {
+                var text = Encoding.UTF8.GetString(body, 0, length);
+                if (!float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ||
+                    !float.IsFinite(value))
+                    throw new FormatException("The reading endpoint must return a finite number.");
+                return value.ToString("R", CultureInfo.InvariantCulture);
+            }
+        }
 
         private static async UniTask WaitForPosition(Transform indicator, float position, string action,
             CancellationToken lifetime)
@@ -130,7 +170,6 @@ namespace Orthoverse.Samples
                 await UniTask.Yield(PlayerLoopTiming.Update, lifetime);
             }
         }
-#endif
 
         private void OnDestroy() => CloseExample();
 
