@@ -1,4 +1,5 @@
 using System;
+using Orthoverse.DOM;
 using UnityEngine;
 
 namespace Orthoverse
@@ -58,16 +59,27 @@ namespace Orthoverse
                     continue;
 
                 var document = container.GetCurrent();
-                if (document == null)
-                    continue;
-
-                var center = document.transform.TransformPoint(document.bounds.center);
-                var distanceSquared = (center - viewerPosition).sqrMagnitude;
-                container.SetProximityScriptSchedule(
-                    distanceSquared >= sleepDistanceSquared,
-                    distanceSquared > nearDistanceSquared ? reducedUpdateInterval : 0);
+                if (document != null)
+                    ApplyPolicy(document, viewerPosition);
             }
+        }
 
+        internal bool TryApplyPolicy(Document document)
+        {
+            if (!isActiveAndEnabled || viewpoint == null)
+                return false;
+
+            ApplyPolicy(document, viewpoint.position);
+            return true;
+        }
+
+        private void ApplyPolicy(Document document, Vector3 viewerPosition)
+        {
+            var center = document.transform.TransformPoint(document.bounds.center);
+            var distanceSquared = (center - viewerPosition).sqrMagnitude;
+            document.SetProximityScriptSchedule(
+                distanceSquared >= sleepDistanceSquared,
+                distanceSquared > nearDistanceSquared ? reducedUpdateInterval : 0);
             applied = true;
         }
 
@@ -82,8 +94,9 @@ namespace Orthoverse
             applied = false;
             for (int i = 0; i < transform.childCount; i++)
             {
-                if (transform.GetChild(i).TryGetComponent<Container>(out var container))
-                    container.SetProximityScriptSchedule(false, 0);
+                if (transform.GetChild(i).TryGetComponent<Container>(out var container) &&
+                    container.GetCurrent() is Document document && document != null)
+                    document.SetProximityScriptSchedule(false, 0);
             }
         }
     }

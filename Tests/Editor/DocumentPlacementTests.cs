@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using System.Threading;
 using NUnit.Framework;
 using Orthoverse.DOM;
@@ -9,6 +10,53 @@ namespace Orthoverse.Tests
 {
     public sealed class DocumentPlacementTests
     {
+        [Test]
+        public void ProximityUsesCurrentDocumentBoundsBeforeItsFirstUpdate()
+        {
+            var root = new GameObject("Host");
+            try
+            {
+                var manager = root.AddComponent<DocumentManager>();
+                root.AddComponent<DocumentProximityController>().Configure(root.transform);
+                var uri = new Uri("https://example.org/world.homl");
+                var paused = typeof(Document).GetProperty("ScriptsArePaused", BindingFlags.Instance | BindingFlags.NonPublic);
+                var container = manager.OpenMarkupAsync(
+                    @"<body bounds=""center: 20 0 0; size: 1 1 1""></body>", uri).GetAwaiter().GetResult();
+                var distant = container.GetCurrent();
+                Assert.That(paused.GetValue(distant), Is.True);
+
+                manager.OpenMarkupAsync(@"<body bounds=""center: 0 0 0; size: 1 1 1""></body>",
+                    uri, distant, OpenMode.self).GetAwaiter().GetResult();
+                var nearby = container.GetCurrent();
+                Assert.That(paused.GetValue(nearby), Is.False);
+
+                container.prev();
+                Assert.That(paused.GetValue(distant), Is.True);
+                try
+                {
+                    var parentChanged = typeof(Container).GetMethod(
+                        "OnTransformParentChanged", BindingFlags.Instance | BindingFlags.NonPublic);
+                    container.transform.SetParent(null);
+                    parentChanged.Invoke(container, null);
+                    Assert.That(paused.GetValue(distant), Is.False);
+                    distant.SetScriptSchedule(true);
+                    container.transform.SetParent(root.transform);
+                    parentChanged.Invoke(container, null);
+                    container.transform.SetParent(null);
+                    parentChanged.Invoke(container, null);
+                    Assert.That(paused.GetValue(distant), Is.True);
+                }
+                finally
+                {
+                    container.transform.SetParent(root.transform);
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
+
         [Test]
         public void HistoryLimitEvictsDocumentsWithoutChangingCurrent()
         {

@@ -13,8 +13,6 @@ namespace Orthoverse
         private LinkedListNode<Document> current;
         internal const int DefaultHistoryLimit = 10;
         private int historyLimit = DefaultHistoryLimit;
-        private bool proximityPaused;
-        private double proximityUpdateInterval;
 
         /// <summary>Maximum live documents in this container, including the current document.</summary>
         public int HistoryLimit
@@ -83,22 +81,27 @@ namespace Orthoverse
             }
         }
 
-        internal void SetProximityScriptSchedule(bool paused, double interval)
-        {
-            proximityPaused = paused;
-            proximityUpdateInterval = interval;
-            var document = GetCurrent();
-            if (document != null)
-                document.SetProximityScriptSchedule(paused, interval);
-        }
-
         private void ActivateCurrent()
         {
-            var document = current.Value;
-            document.SetProximityScriptSchedule(proximityPaused, proximityUpdateInterval);
-            document.SetActive(true);
+            RefreshCurrentProximity();
+            current.Value.SetActive(true);
         }
 
+        private void OnTransformParentChanged() => RefreshCurrentProximity();
+
+        private void RefreshCurrentProximity()
+        {
+            var document = GetCurrent();
+            if (document == null)
+                return;
+
+            var parent = transform.parent;
+            if (parent != null && parent.TryGetComponent<DocumentProximityController>(out var controller) &&
+                controller.TryApplyPolicy(document))
+                return;
+
+            document.SetProximityScriptSchedule(false, 0);
+        }
 
         public Document GetCurrent(){
             if(current != null) return current.Value;
