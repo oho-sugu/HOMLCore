@@ -3,8 +3,14 @@ import XCTest
 
 @available(iOS 15.0, *)
 final class WorkerHostTests: XCTestCase {
+    private static let bootstrap = """
+        let batch = '';
+        globalThis.__homlDrain = () => { const result = batch; batch = ''; return result; };
+        globalThis.__homlComplete = () => {};
+        """
+
     @MainActor
-    func testClassicScriptOrderAndWorkerRecovery() async throws {
+    private func makeReadyHost() async throws -> WorkerHost {
         let bundle = Bundle(for: WorkerHostTests.self)
         let url = try XCTUnwrap(bundle.url(forResource: "homl-worker-launcher", withExtension: "html"))
         let host = WorkerHost(bundledLauncherHTML: try String(contentsOf: url, encoding: .utf8))
@@ -17,15 +23,15 @@ final class WorkerHostTests: XCTestCase {
             throw error
         }
         guard host.isReady else {
-            XCTFail("WKWebView launcher did not become ready.")
-            return
+            throw WorkerHost.HostError.launcherUnavailable
         }
+        return host
+    }
 
-        let bootstrap = """
-            let batch = '';
-            globalThis.__homlDrain = () => { const result = batch; batch = ''; return result; };
-            globalThis.__homlComplete = () => {};
-            """
+    @MainActor
+    func testClassicScriptOrderAndWorkerRecovery() async throws {
+        let host = try await makeReadyHost()
+        let bootstrap = Self.bootstrap
         let scripts = ["const value = 'ordered';", "function start() { batch = value; }"]
         try await host.open(id: "neighbor", bootstrap: bootstrap, scripts: scripts, timeoutMilliseconds: 5_000)
         try await host.open(id: "slow", bootstrap: bootstrap, scripts: [
@@ -54,5 +60,42 @@ final class WorkerHostTests: XCTestCase {
         XCTAssertEqual(reopenedReply, "ordered")
         try await host.close(id: "slow")
         try await host.close(id: "neighbor")
+    }
+
+    @MainActor
+    func testWorkerPolicyRejectsDataFetchAndImport() async throws {
+        let host = try await makeReadyHost()
+        let script = """
+            let fetchResult;
+            let importResult;
+            function start() {
+                fetch('data:text/plain,fixture').then(
+                    () => { fetchResult = 'allowed'; },
+                    () => { fetchResult = 'blocked'; }
+                );
+                try {
+                    importScripts('data:text/javascript,void%200');
+                    importResult = 'allowed';
+                } catch {
+                    importResult = 'blocked';
+                }
+            }
+            function update() {
+                if (fetchResult) batch = fetchResult + '/' + importResult;
+            }
+            """
+        try await host.open(id: "policy", bootstrap: Self.bootstrap, scripts: [script],
+                            timeoutMilliseconds: 5_000)
+        _ = try await host.evaluate(id: "policy", command: ["type": "start"])
+        let deadline = ProcessInfo.processInfo.systemUptime + 5
+        var reply = ""
+        while reply.isEmpty && ProcessInfo.processInfo.systemUptime < deadline {
+            reply = try await host.evaluate(id: "policy", command: ["type": "update"])
+            if reply.isEmpty {
+                try await Task.sleep(nanoseconds: 20_000_000)
+            }
+        }
+        XCTAssertEqual(reply, "blocked/blocked")
+        try await host.close(id: "policy")
     }
 }
