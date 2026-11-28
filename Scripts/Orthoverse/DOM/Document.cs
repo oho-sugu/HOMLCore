@@ -407,7 +407,9 @@ namespace Orthoverse.DOM
                 DocumentUpdateScheduler.Unregister(this);
         }
 
-        internal void TickScheduledWork(double now)
+        internal void TickScheduledWork(double now) => RunScheduledWork(now, true);
+
+        internal bool RunScheduledWork(double now, bool allowScripts)
         {
             if (boundsNeedRefresh)
             {
@@ -415,10 +417,8 @@ namespace Orthoverse.DOM
                 RefreshScheduledWork();
             }
 
-            if (!HasScheduledScript || !isActiveAndEnabled)
-                return;
-            if (now < nextScriptUpdate)
-                return;
+            if (!allowScripts || !HasScheduledScript || !isActiveAndEnabled || now < nextScriptUpdate)
+                return false;
 
             nextScriptUpdate = now + EffectiveUpdateInterval;
             try
@@ -435,6 +435,7 @@ namespace Orthoverse.DOM
                 TickJavaScript();
             if (!HasScheduledScript && !boundsNeedRefresh)
                 DocumentUpdateScheduler.Unregister(this);
+            return true;
         }
 
         [MoonSharpHidden]

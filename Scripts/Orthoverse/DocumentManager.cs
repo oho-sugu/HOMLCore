@@ -42,6 +42,15 @@ namespace Orthoverse
 
         public DocumentPlacement ResolvePlacement { get; set; }
         public HomlResourceProvider ResourceProvider { get; set; }
+
+        /// <summary>Maximum documents that may advance scripts per frame across all managers.</summary>
+        public static int MaxScriptDocumentsPerFrame
+        {
+            get => DocumentUpdateScheduler.ScriptBudget;
+            set => DocumentUpdateScheduler.ScriptBudget = value > 0
+                ? value
+                : throw new ArgumentOutOfRangeException(nameof(value));
+        }
         [Min(1)]
         public int DefaultHistoryLimit = Container.DefaultHistoryLimit;
 

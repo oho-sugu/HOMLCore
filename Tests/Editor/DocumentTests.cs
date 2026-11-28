@@ -17,6 +17,48 @@ namespace Orthoverse.Tests
 {
     public sealed class DocumentTests
     {
+        [Test]
+        public void ScriptBudgetRotatesAcrossDueDocuments()
+        {
+            var documents = new List<Document>();
+            var runtimes = new List<SceneRuntime>();
+            var previousBudget = DocumentManager.MaxScriptDocumentsPerFrame;
+            try
+            {
+                DocumentManager.MaxScriptDocumentsPerFrame = 1;
+                for (int i = 0; i < 3; i++)
+                {
+                    var document = Parser.getInstance().parse(new Uri("https://example.org/budget.homl"),
+                        "<script>function start() {}</script>").GetAwaiter().GetResult();
+                    documents.Add(document);
+                    var runtime = new SceneRuntime();
+                    runtimes.Add(runtime);
+                    document.AttachJavaScriptRuntime(runtime);
+                    document.gameObject.SetActive(true);
+                }
+
+                var schedulerType = typeof(Document).Assembly.GetType("Orthoverse.DOM.DocumentUpdateScheduler");
+                const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+                var register = schedulerType.GetMethod("Register", flags);
+                foreach (var document in documents)
+                    register.Invoke(null, new object[] { document });
+                var scheduler = schedulerType.GetField("current", flags).GetValue(null);
+                var advance = schedulerType.GetMethod("MoveNext");
+                for (int i = 1; i <= 3; i++)
+                {
+                    advance.Invoke(scheduler, null);
+                    Assert.That(runtimes[0].Ticks + runtimes[1].Ticks + runtimes[2].Ticks, Is.EqualTo(i));
+                }
+                Assert.That(runtimes.TrueForAll(runtime => runtime.Ticks == 1), Is.True);
+            }
+            finally
+            {
+                foreach (var document in documents)
+                    document.Dispose();
+                DocumentManager.MaxScriptDocumentsPerFrame = previousBudget;
+            }
+        }
+
         [UnityTest]
         public IEnumerator JavaScriptApiTimeoutRejectsNonCooperativeOperation()
         {
@@ -279,6 +321,7 @@ namespace Orthoverse.Tests
             internal HomlSetPosition SetPosition { get; private set; }
             internal HomlSetVisible SetVisible { get; private set; }
             internal string Completion { get; private set; }
+            internal int Ticks { get; private set; }
 
             public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition) =>
                 throw new NotSupportedException();
@@ -298,8 +341,11 @@ namespace Orthoverse.Tests
             internal void Receive(string payload) =>
                 BridgeType.GetMethod("ApplyReply", BridgeMethods).Invoke(bridge, new object[] { payload });
 
-            public void Tick() =>
+            public void Tick()
+            {
+                Ticks++;
                 Completion = (string)BridgeType.GetMethod("TakeCompletion", BridgeMethods).Invoke(bridge, null);
+            }
 
             public void Dispose() => bridge?.Dispose();
         }

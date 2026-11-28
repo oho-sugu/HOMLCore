@@ -14,6 +14,8 @@ namespace Orthoverse.DOM
         private readonly HashSet<Document> documents = new HashSet<Document>();
         private readonly List<Document> snapshot = new List<Document>();
         private bool membershipChanged;
+        private int nextIndex;
+        internal static int ScriptBudget { get; set; } = int.MaxValue;
 
         internal static void Register(Document document)
         {
@@ -34,7 +36,11 @@ namespace Orthoverse.DOM
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void Reset() => current = null;
+        private static void Reset()
+        {
+            current = null;
+            ScriptBudget = int.MaxValue;
+        }
 
         public bool MoveNext()
         {
@@ -50,8 +56,13 @@ namespace Orthoverse.DOM
                 membershipChanged = false;
             }
 
-            foreach (var document in snapshot)
+            int remaining = ScriptBudget;
+            int index = nextIndex < snapshot.Count ? nextIndex : 0;
+            for (int visited = 0; visited < snapshot.Count; visited++)
             {
+                var document = snapshot[index];
+                if (++index == snapshot.Count)
+                    index = 0;
                 if (document == null)
                 {
                     Unregister(document);
@@ -63,7 +74,8 @@ namespace Orthoverse.DOM
 
                 try
                 {
-                    document.TickScheduledWork(now);
+                    if (document.RunScheduledWork(now, remaining > 0) && --remaining == 0)
+                        nextIndex = index;
                 }
                 catch (Exception error)
                 {
