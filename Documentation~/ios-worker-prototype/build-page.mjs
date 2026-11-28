@@ -1,13 +1,20 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
 
-if (process.argv[2] === '--bootstrap') {
+const { values } = parseArgs({ options: { bootstrap: { type: 'boolean' }, output: { type: 'string' } } });
+
+function writeResource(source) {
+    writeFileSync(values.output ?? 1, source, 'utf8');
+}
+
+if (values.bootstrap) {
     const bridge = readFileSync(new URL('../../Scripts/Orthoverse/DOM/HomlJavaScriptMessages.cs',
         import.meta.url), 'utf8');
     const match = /Bootstrap = @"([\s\S]*?)";/.exec(bridge);
     if (!match)
         throw new Error('HOML JavaScript bootstrap was not found.');
-    writeFileSync(1, match[1].replaceAll('""', '"'));
+    writeResource(match[1].replaceAll('""', '"'));
     process.exit(0);
 }
 
@@ -16,7 +23,7 @@ const worker = readFileSync(new URL('./worker.js', import.meta.url), 'utf8');
 const nonce = randomBytes(16).toString('base64');
 const workerSource = JSON.stringify(worker).replaceAll('<', '\\u003c');
 
-process.stdout.write(`<!doctype html>
+writeResource(`<!doctype html>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}' blob:; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>HOML Worker Prototype</title>
