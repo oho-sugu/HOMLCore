@@ -17,21 +17,26 @@ namespace Orthoverse.Tests
 {
     public sealed class DocumentTests
     {
-        [Test]
-        public void ScriptBudgetRotatesAcrossDueDocuments()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ScriptBudgetRotatesAcrossDueDocuments(bool useTimeBudget)
         {
             var documents = new List<Document>();
             var runtimes = new List<SceneRuntime>();
             var previousBudget = DocumentManager.MaxScriptDocumentsPerFrame;
+            var previousTimeBudget = DocumentManager.ScriptTimeBudgetPerFrame;
             try
             {
-                DocumentManager.MaxScriptDocumentsPerFrame = 1;
+                DocumentManager.MaxScriptDocumentsPerFrame = useTimeBudget ? int.MaxValue : 1;
+                DocumentManager.ScriptTimeBudgetPerFrame = useTimeBudget ? TimeSpan.FromMilliseconds(1) : null;
                 for (int i = 0; i < 3; i++)
                 {
                     var document = Parser.getInstance().parse(new Uri("https://example.org/budget.homl"),
                         "<script>function start() {}</script>").GetAwaiter().GetResult();
                     documents.Add(document);
                     var runtime = new SceneRuntime();
+                    if (useTimeBudget)
+                        runtime.OnTick = () => Thread.Sleep(5);
                     runtimes.Add(runtime);
                     document.AttachJavaScriptRuntime(runtime);
                     document.gameObject.SetActive(true);
@@ -56,6 +61,7 @@ namespace Orthoverse.Tests
                 foreach (var document in documents)
                     document.Dispose();
                 DocumentManager.MaxScriptDocumentsPerFrame = previousBudget;
+                DocumentManager.ScriptTimeBudgetPerFrame = previousTimeBudget;
             }
         }
 
@@ -322,6 +328,7 @@ namespace Orthoverse.Tests
             internal HomlSetVisible SetVisible { get; private set; }
             internal string Completion { get; private set; }
             internal int Ticks { get; private set; }
+            internal Action OnTick { get; set; }
 
             public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition) =>
                 throw new NotSupportedException();
@@ -344,6 +351,7 @@ namespace Orthoverse.Tests
             public void Tick()
             {
                 Ticks++;
+                OnTick?.Invoke();
                 Completion = (string)BridgeType.GetMethod("TakeCompletion", BridgeMethods).Invoke(bridge, null);
             }
 

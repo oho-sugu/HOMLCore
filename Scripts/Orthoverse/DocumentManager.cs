@@ -51,6 +51,16 @@ namespace Orthoverse
                 ? value
                 : throw new ArgumentOutOfRangeException(nameof(value));
         }
+
+        /// <summary>Optional elapsed-time budget for starting scheduled script updates each frame.</summary>
+        /// <remarks>An update already in progress runs to completion. Bounds work still runs.</remarks>
+        public static TimeSpan? ScriptTimeBudgetPerFrame
+        {
+            get => DocumentUpdateScheduler.ScriptTimeBudget;
+            set => DocumentUpdateScheduler.ScriptTimeBudget = value == null || value.Value > TimeSpan.Zero
+                ? value
+                : throw new ArgumentOutOfRangeException(nameof(value));
+        }
         [Min(1)]
         public int DefaultHistoryLimit = Container.DefaultHistoryLimit;
 

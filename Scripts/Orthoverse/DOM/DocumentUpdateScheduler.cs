@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using Unity.Profiling;
 using UnityEngine;
+using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace Orthoverse.DOM
 {
@@ -16,6 +17,7 @@ namespace Orthoverse.DOM
         private bool membershipChanged;
         private int nextIndex;
         internal static int ScriptBudget { get; set; } = int.MaxValue;
+        internal static TimeSpan? ScriptTimeBudget { get; set; }
 
         internal static void Register(Document document)
         {
@@ -40,6 +42,7 @@ namespace Orthoverse.DOM
         {
             current = null;
             ScriptBudget = int.MaxValue;
+            ScriptTimeBudget = null;
         }
 
         public bool MoveNext()
@@ -57,6 +60,9 @@ namespace Orthoverse.DOM
             }
 
             int remaining = ScriptBudget;
+            var timeBudget = ScriptTimeBudget;
+            var started = timeBudget.HasValue ? Stopwatch.GetTimestamp() : 0;
+            var budgetTicks = timeBudget.GetValueOrDefault().TotalSeconds * Stopwatch.Frequency;
             int index = nextIndex < snapshot.Count ? nextIndex : 0;
             for (int visited = 0; visited < snapshot.Count; visited++)
             {
@@ -74,8 +80,14 @@ namespace Orthoverse.DOM
 
                 try
                 {
-                    if (document.RunScheduledWork(now, remaining > 0) && --remaining == 0)
+                    if (!document.RunScheduledWork(now, remaining > 0))
+                        continue;
+
+                    if (--remaining == 0 || (timeBudget.HasValue && Stopwatch.GetTimestamp() - started >= budgetTicks))
+                    {
+                        remaining = 0;
                         nextIndex = index;
+                    }
                 }
                 catch (Exception error)
                 {
