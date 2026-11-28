@@ -17,9 +17,10 @@ namespace Orthoverse.Tests
 {
     public sealed class DocumentTests
     {
-        [TestCase(false)]
-        [TestCase(true)]
-        public void ScriptBudgetRotatesAcrossDueDocuments(bool useTimeBudget)
+        [TestCase(false, false)]
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        public void ScriptBudgetRotatesAcrossDueDocuments(bool useTimeBudget, bool removeFirst)
         {
             var documents = new List<Document>();
             var runtimes = new List<SceneRuntime>();
@@ -49,17 +50,30 @@ namespace Orthoverse.Tests
                     register.Invoke(null, new object[] { document });
                 var scheduler = schedulerType.GetField("current", flags).GetValue(null);
                 var advance = schedulerType.GetMethod("MoveNext");
-                for (int i = 1; i <= 3; i++)
+                advance.Invoke(scheduler, null);
+                Assert.That(runtimes[0].Ticks + runtimes[1].Ticks + runtimes[2].Ticks, Is.EqualTo(1));
+                SceneRuntime expectedNext = null;
+                if (removeFirst)
+                {
+                    var snapshot = (List<Document>)schedulerType.GetField("snapshot",
+                        BindingFlags.Instance | BindingFlags.NonPublic).GetValue(scheduler);
+                    expectedNext = runtimes[documents.IndexOf(snapshot[1])];
+                    snapshot[0].Dispose();
+                }
+                for (int i = 2; i <= 3; i++)
                 {
                     advance.Invoke(scheduler, null);
                     Assert.That(runtimes[0].Ticks + runtimes[1].Ticks + runtimes[2].Ticks, Is.EqualTo(i));
+                    if (i == 2 && expectedNext != null)
+                        Assert.That(expectedNext.Ticks, Is.EqualTo(1));
                 }
                 Assert.That(runtimes.TrueForAll(runtime => runtime.Ticks == 1), Is.True);
             }
             finally
             {
                 foreach (var document in documents)
-                    document.Dispose();
+                    if (document != null)
+                        document.Dispose();
                 DocumentManager.MaxScriptDocumentsPerFrame = previousBudget;
                 DocumentManager.ScriptTimeBudgetPerFrame = previousTimeBudget;
             }

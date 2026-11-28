@@ -54,8 +54,20 @@ namespace Orthoverse.DOM
             var now = Time.unscaledTimeAsDouble;
             if (membershipChanged)
             {
+                Document next = null;
+                for (int offset = 0; offset < snapshot.Count; offset++)
+                {
+                    var candidate = snapshot[(nextIndex + offset) % snapshot.Count];
+                    if (candidate != null && documents.Contains(candidate))
+                    {
+                        next = candidate;
+                        break;
+                    }
+                }
+
                 snapshot.Clear();
                 snapshot.AddRange(documents);
+                nextIndex = next == null ? 0 : snapshot.IndexOf(next);
                 membershipChanged = false;
             }
 
