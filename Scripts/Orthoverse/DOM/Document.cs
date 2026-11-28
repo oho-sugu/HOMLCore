@@ -28,6 +28,7 @@ namespace Orthoverse.DOM
         private Func<string, bool> allowVisibilityChange;
         private Dictionary<string, HomlApiOperation> apiOperations;
         private Func<string, bool> allowApiOperation;
+        private TimeSpan? apiTimeout;
         private bool javaScriptStarted;
         private bool boundsNeedRefresh;
         private bool disposed;
@@ -174,18 +175,22 @@ namespace Orthoverse.DOM
         /// <summary>Transfers ownership of a fresh runtime to this document.</summary>
         /// <remarks>Each scene change requires authorization from its corresponding policy.
         /// API calls require registration and are checked against the optional API policy on dispatch.
-        /// With an API policy, the runtime must support rechecking authorization before delivery.</remarks>
+        /// With an API policy, the runtime must support rechecking authorization before delivery.
+        /// A positive API timeout cancels waiting and signals the operation on the Unity player loop.</remarks>
         [MoonSharpHidden]
         public void AttachJavaScriptRuntime(IHomlJavaScriptRuntime runtime,
             Func<string, bool> authorizePosition = null,
             IReadOnlyDictionary<string, HomlApiOperation> operations = null,
             Func<string, bool> authorizeVisibility = null,
-            Func<string, bool> authorizeApiOperation = null)
+            Func<string, bool> authorizeApiOperation = null,
+            TimeSpan? apiTimeout = null)
         {
             if (runtime == null)
                 throw new ArgumentNullException(nameof(runtime));
             if (disposed || !HasJavaScript || javaScriptRuntime != null)
                 throw new InvalidOperationException("A JavaScript runtime cannot be attached to this document.");
+            if (apiTimeout.HasValue && apiTimeout.Value <= TimeSpan.Zero)
+                throw new ArgumentOutOfRangeException(nameof(apiTimeout));
 
             if (authorizeVisibility != null && !(runtime is IHomlJavaScriptSceneRuntime))
                 throw new NotSupportedException("This JavaScript runtime does not support visibility changes.");
@@ -202,6 +207,7 @@ namespace Orthoverse.DOM
             allowPositionChange = authorizePosition;
             allowVisibilityChange = authorizeVisibility;
             allowApiOperation = authorizeApiOperation;
+            this.apiTimeout = apiTimeout;
             RefreshScheduledWork();
         }
 
@@ -272,8 +278,28 @@ namespace Orthoverse.DOM
                 throw new UnauthorizedAccessException("The host has not authorized this operation.");
 
             token.ThrowIfCancellationRequested();
-            var result = operation(payload, token);
+            var result = apiTimeout.HasValue
+                ? InvokeTimedApi(operation, payload, apiTimeout.Value, token)
+                : operation(payload, token);
             return allowApiOperation == null ? result : AuthorizeApiResult(runtime, name, result, token);
+        }
+
+        private static async UniTask<string> InvokeTimedApi(HomlApiOperation operation, string payload,
+            TimeSpan timeout, CancellationToken lifetime)
+        {
+            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
+            using var timer = cancellation.CancelAfterSlim(timeout, DelayType.Realtime);
+            var token = cancellation.Token;
+            try
+            {
+                var result = await operation(payload, token).AttachExternalCancellation(token);
+                token.ThrowIfCancellationRequested();
+                return result;
+            }
+            finally
+            {
+                await UniTask.SwitchToMainThread();
+            }
         }
 
         private async UniTask<string> AuthorizeApiResult(IHomlJavaScriptRuntime runtime, string name,
@@ -315,6 +341,7 @@ namespace Orthoverse.DOM
             allowVisibilityChange = null;
             apiOperations = null;
             allowApiOperation = null;
+            apiTimeout = null;
             javaScriptStarted = false;
             try
             {

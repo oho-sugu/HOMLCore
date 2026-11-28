@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
@@ -9,12 +10,55 @@ using Orthoverse.DOM;
 using Orthoverse.DOM.Entity;
 using TMPro;
 using UnityEngine;
+using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 
 namespace Orthoverse.Tests
 {
     public sealed class DocumentTests
     {
+        [UnityTest]
+        public IEnumerator JavaScriptApiTimeoutRejectsNonCooperativeOperation()
+        {
+            var document = Parser.getInstance().parse(new Uri("https://example.org/api.homl"),
+                "<script>function start() {}</script>").GetAwaiter().GetResult();
+            try
+            {
+                var runtime = new SceneRuntime();
+                var pending = new UniTaskCompletionSource<string>();
+                CancellationToken operationToken = default;
+                var operations = new Dictionary<string, HomlApiOperation>
+                {
+                    ["read"] = (_, token) =>
+                    {
+                        operationToken = token;
+                        return pending.Task;
+                    }
+                };
+                document.AttachJavaScriptRuntime(runtime, operations: operations,
+                    apiTimeout: TimeSpan.FromMilliseconds(30));
+                document.gameObject.SetActive(true);
+                typeof(Document).GetMethod("TickScheduledWork", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .Invoke(document, new object[] { 0d });
+                runtime.Receive(@"{""requests"":[],""apiRequest"":{""id"":1,""name"":""read"",""payload"":""""}}");
+                var deadline = Time.realtimeSinceStartupAsDouble + 3;
+                while (runtime.Completion == null && Time.realtimeSinceStartupAsDouble < deadline)
+                {
+                    yield return null;
+                    runtime.Tick();
+                }
+                Assert.That(operationToken.IsCancellationRequested, Is.True);
+                Assert.That(runtime.Completion, Does.Contain("\"ok\":false"));
+                pending.TrySetResult("late");
+                runtime.Tick();
+                Assert.That(runtime.Completion, Is.Null);
+            }
+            finally
+            {
+                document.Dispose();
+            }
+        }
+
         [Test]
         public void JavaScriptPositionOnlyInvalidatesBoundsForAnActualChange()
         {
