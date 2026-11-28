@@ -11,7 +11,8 @@ namespace Orthoverse.DOM
     internal sealed class AndroidJavaScriptRuntime : IHomlJavaScriptSceneRuntime
     {
         private readonly AndroidJavaScriptSandbox sandbox;
-        private Queue<string> startup;
+        private IReadOnlyList<string> startup;
+        private int nextScript = -1;
         private AndroidJavaObject isolate;
         private HomlJavaScriptMessages messages;
         private string reply;
@@ -38,10 +39,7 @@ namespace Orthoverse.DOM
 
             isolate = sandbox.CreateIsolate();
             messages = new HomlJavaScriptMessages(setPosition, callApi, setVisible);
-            startup = new Queue<string>(scripts.Count + 1);
-            startup.Enqueue(Bootstrap);
-            foreach (var script in scripts)
-                startup.Enqueue(script);
+            startup = scripts;
         }
 
         public void Tick()
@@ -64,8 +62,13 @@ namespace Orthoverse.DOM
                 Evaluate(completion, false).Forget();
             else if (startup == null)
                 Evaluate(RunUpdate, true).Forget();
-            else if (startup.Count > 0)
-                Evaluate(startup.Dequeue() + "\n;void 0;", false).Forget();
+            else if (nextScript < 0)
+            {
+                nextScript = 0;
+                Evaluate(Bootstrap, false).Forget();
+            }
+            else if (nextScript < startup.Count)
+                Evaluate(startup[nextScript++] + "\n;void 0;", false).Forget();
             else
             {
                 startup = null;
@@ -79,10 +82,10 @@ namespace Orthoverse.DOM
             try
             {
                 using var future = isolate.Call<AndroidJavaObject>("evaluateJavaScriptAsync", source);
-                var elapsed = Stopwatch.StartNew();
+                var started = Stopwatch.GetTimestamp();
                 while (!disposed && !future.Call<bool>("isDone"))
                 {
-                    if (elapsed.ElapsedMilliseconds >= 1000)
+                    if (Stopwatch.GetTimestamp() - started >= Stopwatch.Frequency)
                         throw new TimeoutException("Android JavaScript evaluation exceeded one second.");
                     await UniTask.Yield();
                 }
