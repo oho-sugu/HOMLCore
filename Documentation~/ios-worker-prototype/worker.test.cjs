@@ -62,7 +62,7 @@ port.onmessage(new MessageEvent({ id: 2, type: 'start' }));
 assert.equal(JSON.parse(replies[1].batch).requests[0].x, 7);
 port.onmessage(new MessageEvent({ id: 3, type: 'update', click: 'a' }));
 assert.equal(JSON.parse(replies[2].batch).requests[0].operation, 'hide');
-port.onmessage(new MessageEvent({ id: 4, type: 'update' }));
+port.onmessage(new MessageEvent({ id: 4, type: 'update', click: '' }));
 assert.equal(replies[3].batch, '');
 
 test('host API replies drive the next worker update', async () => {

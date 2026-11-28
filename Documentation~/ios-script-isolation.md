@@ -21,6 +21,8 @@ For the [native smoke test](ios-worker-prototype/WorkerHostTests.swift), generat
 
 Generate a second test resource with `node Documentation~/ios-worker-prototype/build-page.mjs --bootstrap > homl-bootstrap.js` and add it to Copy Bundle Resources. The API round-trip test reads this resource from the bundle and verifies that a simulated host response becomes a HOML scene command.
 
+For a Unity device trial, include [IosWorkerTransport.cs](ios-worker-prototype/IosWorkerTransport.cs) in the Unity host project and compile [WorkerNativeBridge.swift](ios-worker-prototype/WorkerNativeBridge.swift) and `WorkerHost.swift` into the iOS player target. Pass the generated bundled HTML to `new HomlJavaScriptWorkerRuntime(new IosWorkerTransport(html))` and attach it using the existing document policies. This transport creates a WebKit host per document. Verify the ABI on an IL2CPP device build before using it, and measure the per-document WebKit memory cost before deploying multiple scenes.
+
 1. Verify ordered scripts, authorized API response delivery, and click-to-model updates on an iOS device.
 2. Use a controlled endpoint and device-side observations to verify that document code cannot contact the network, prompt for permissions, or reach another document's data. Cover the network-capable APIs available in the target WebKit versions, including worker imports and connections.
 3. Run a long-running evaluation and a bounded memory-pressure test. Verify that Unity remains responsive, a neighboring document continues to work or recovers predictably, and the affected document can be disposed and reopened. Record termination and memory behavior on the supported devices.

@@ -36,7 +36,7 @@
                             if (typeof start === 'function') start();
                             break;
                         case 'update':
-                            if (typeof command.click === 'string' && typeof onClick === 'function')
+                            if (typeof command.click === 'string' && command.click.length > 0 && typeof onClick === 'function')
                                 onClick(command.click);
                             if (typeof update === 'function') update();
                             break;
