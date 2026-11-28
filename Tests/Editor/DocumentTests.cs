@@ -50,6 +50,11 @@ namespace Orthoverse.Tests
                     register.Invoke(null, new object[] { document });
                 var scheduler = schedulerType.GetField("current", flags).GetValue(null);
                 var advance = schedulerType.GetMethod("MoveNext");
+                var activeBudget = DocumentManager.MaxScriptDocumentsPerFrame;
+                DocumentManager.MaxScriptDocumentsPerFrame = 0;
+                advance.Invoke(scheduler, null);
+                Assert.That(runtimes.TrueForAll(runtime => runtime.Ticks == 0), Is.True);
+                DocumentManager.MaxScriptDocumentsPerFrame = activeBudget;
                 advance.Invoke(scheduler, null);
                 Assert.That(runtimes[0].Ticks + runtimes[1].Ticks + runtimes[2].Ticks, Is.EqualTo(1));
                 SceneRuntime expectedNext = null;

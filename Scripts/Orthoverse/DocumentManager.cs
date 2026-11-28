@@ -44,10 +44,11 @@ namespace Orthoverse
         public HomlResourceProvider ResourceProvider { get; set; }
 
         /// <summary>Maximum documents that may advance scripts per frame across all managers.</summary>
+        /// <remarks>Zero suspends scheduled scripts across all managers until a positive limit is restored.</remarks>
         public static int MaxScriptDocumentsPerFrame
         {
             get => DocumentUpdateScheduler.ScriptBudget;
-            set => DocumentUpdateScheduler.ScriptBudget = value > 0
+            set => DocumentUpdateScheduler.ScriptBudget = value >= 0
                 ? value
                 : throw new ArgumentOutOfRangeException(nameof(value));
         }

@@ -231,14 +231,14 @@ namespace Orthoverse.DOM
                         sceneRuntime.Start(javaScriptSource, setPosition, callApi,
                             (id, visible) => TrySetVisibility(runtime, id, visible),
                             allowApiOperation == null ? null : name => IsApiResultAuthorized(runtime, name) &&
-                                !ScriptsArePaused && isActiveAndEnabled);
+                                CanRunScripts);
                     else if (runtime is IHomlJavaScriptApiRuntime apiRuntime)
                         apiRuntime.Start(javaScriptSource, setPosition, callApi);
                     else
                         runtime.Start(javaScriptSource, setPosition);
                 }
 
-                if (javaScriptRuntime == runtime && !ScriptsArePaused && isActiveAndEnabled)
+                if (javaScriptRuntime == runtime && CanRunScripts)
                     runtime.Tick();
             }
             catch (Exception error)
@@ -250,13 +250,13 @@ namespace Orthoverse.DOM
 
         private bool TrySetPosition(IHomlJavaScriptRuntime runtime, string id, float x, float y, float z)
         {
-            if (javaScriptRuntime != runtime || ScriptsArePaused || !isActiveAndEnabled ||
+            if (javaScriptRuntime != runtime || !CanRunScripts ||
                 string.IsNullOrEmpty(id) || !float.IsFinite(x) || !float.IsFinite(y) || !float.IsFinite(z))
                 return false;
 
             var entity = GetEntityByID(id);
             if (entity == null || allowPositionChange?.Invoke(id) != true ||
-                javaScriptRuntime != runtime || ScriptsArePaused || !isActiveAndEnabled || entity == null)
+                javaScriptRuntime != runtime || !CanRunScripts || entity == null)
                 return false;
 
             var target = new Vector3(x, y, z);
@@ -273,11 +273,11 @@ namespace Orthoverse.DOM
             string payload, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
-            if (javaScriptRuntime != runtime || ScriptsArePaused || !isActiveAndEnabled ||
+            if (javaScriptRuntime != runtime || !CanRunScripts ||
                 string.IsNullOrEmpty(name) || apiOperations == null ||
                 !apiOperations.TryGetValue(name, out var operation) || operation == null ||
                 allowApiOperation?.Invoke(name) == false ||
-                javaScriptRuntime != runtime || ScriptsArePaused || !isActiveAndEnabled)
+                javaScriptRuntime != runtime || !CanRunScripts)
                 throw new UnauthorizedAccessException("The host has not authorized this operation.");
 
             token.ThrowIfCancellationRequested();
@@ -323,13 +323,13 @@ namespace Orthoverse.DOM
 
         private bool TrySetVisibility(IHomlJavaScriptRuntime runtime, string id, bool visible)
         {
-            if (javaScriptRuntime != runtime || ScriptsArePaused || !isActiveAndEnabled ||
+            if (javaScriptRuntime != runtime || !CanRunScripts ||
                 string.IsNullOrEmpty(id))
                 return false;
 
             var entity = GetEntityByID(id);
             if (entity == null || allowVisibilityChange?.Invoke(id) != true ||
-                javaScriptRuntime != runtime || ScriptsArePaused || !isActiveAndEnabled || entity == null)
+                javaScriptRuntime != runtime || !CanRunScripts || entity == null)
                 return false;
 
             entity.gameObject.SetActive(visible);
@@ -382,6 +382,8 @@ namespace Orthoverse.DOM
         }
 
         private bool ScriptsArePaused => scriptsPaused || proximityPaused;
+        private bool CanRunScripts => !ScriptsArePaused && isActiveAndEnabled &&
+            DocumentUpdateScheduler.ScriptBudget != 0;
         private double EffectiveUpdateInterval => Math.Max(scriptUpdateInterval, proximityUpdateInterval);
 
         private void UpdateSchedule(bool previousPause, double previousInterval)
@@ -424,7 +426,7 @@ namespace Orthoverse.DOM
 
         internal bool RunScheduledScripts(double now)
         {
-            if (!HasScheduledScript || !isActiveAndEnabled || now < nextScriptUpdate)
+            if (!HasScheduledScript || !CanRunScripts || now < nextScriptUpdate)
                 return false;
 
             nextScriptUpdate = now + EffectiveUpdateInterval;
@@ -438,7 +440,7 @@ namespace Orthoverse.DOM
                 luaRuntime = null;
             }
 
-            if (!ScriptsArePaused && isActiveAndEnabled)
+            if (CanRunScripts)
                 TickJavaScript();
             if (!HasScheduledScript && !boundsNeedRefresh)
                 DocumentUpdateScheduler.Unregister(this);
