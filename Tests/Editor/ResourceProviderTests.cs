@@ -17,6 +17,37 @@ namespace Orthoverse.Tests
 {
     public sealed class ResourceProviderTests
     {
+        [Test]
+        public void VrmTagResolvesSourceThroughTheHostProvider()
+        {
+            var host = new GameObject("VRM resource provider test");
+            try
+            {
+                var manager = host.AddComponent<DocumentManager>();
+                var address = new Uri("https://example.org/exhibit/scene.homl");
+                var requests = new List<(HomlResourceKind, Uri)>();
+                manager.ResourceProvider = (_, uri, kind, _) =>
+                {
+                    requests.Add((kind, uri));
+                    throw new UnauthorizedAccessException("VRM model rejected");
+                };
+                var document = manager.OpenMarkupAsync(
+                    @"<a-vrm-model id=""avatar"" src=""models/avatar.vrm""></a-vrm-model>", address)
+                    .GetAwaiter().GetResult().GetCurrent();
+                var entity = document.GetEntityByID("avatar");
+                Assert.That(entity, Is.TypeOf<AVrmModel>());
+                Assert.That(requests, Is.Empty);
+                LogAssert.Expect(LogType.Exception, new Regex("UnauthorizedAccessException: VRM model rejected"));
+                entity.event_start.Invoke(entity);
+                Assert.That(requests, Is.EqualTo(new[] { (HomlResourceKind.Model, new Uri(address, "models/avatar.vrm")) }));
+                Assert.That(entity.transform.childCount, Is.Zero);
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+
         [UnityTest]
         public IEnumerator HiddenModelStartsFetchingOnFirstActivation()
         {
