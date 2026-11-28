@@ -73,6 +73,7 @@ namespace Orthoverse.Tests
                 Assert.That(requests, Is.EqualTo(new[] { new Uri(address, filename) }));
                 Assert.That(resourceToken.CanBeCanceled, Is.True);
 
+                Mesh importedMesh = null;
                 if (!cancel)
                 {
                     const string triangle = @"{
@@ -98,7 +99,7 @@ namespace Orthoverse.Tests
 
                     var mesh = entity.GetComponentInChildren<MeshFilter>();
                     Assert.That(mesh, Is.Not.Null);
-                    var importedMesh = mesh.sharedMesh;
+                    importedMesh = mesh.sharedMesh;
                     Assert.That(importedMesh.vertexCount, Is.EqualTo(3));
                     Assert.That(entity.GetComponentInChildren<MeshRenderer>().enabled, Is.True);
 
@@ -113,6 +114,11 @@ namespace Orthoverse.Tests
                 document.Dispose();
                 yield return null;
                 Assert.That(resourceToken.IsCancellationRequested, Is.True);
+                if (!cancel)
+                {
+                    yield return null;
+                    Assert.That(importedMesh == null, Is.True, "The imported mesh must be released with its document.");
+                }
             }
             finally
             {
