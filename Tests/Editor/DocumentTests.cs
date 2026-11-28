@@ -19,6 +19,60 @@ namespace Orthoverse.Tests
     public sealed class DocumentTests
     {
         [Test]
+        public void WorkerRuntimeAppliesBatchesAndSendsStructuredCommands()
+        {
+            var transport = new WorkerTransport();
+            using var runtime = new HomlJavaScriptWorkerRuntime(transport);
+            var position = 0f;
+            runtime.Start(new[] { "function start() {}" }, (_, x, _, _) =>
+            {
+                position = x;
+                return true;
+            }, (_, _, _) => UniTask.FromResult("ready"));
+            runtime.Tick();
+            runtime.Tick();
+            Assert.That(transport.Commands, Is.EqualTo(new[] { "start" }));
+
+            transport.StartReply.TrySetResult(@"{
+                ""requests"":[{""id"":""cube"",""operation"":""position"",""x"":2,""y"":0,""z"":0}],
+                ""apiRequest"":{""id"":1,""name"":""read"",""payload"":""""}
+            }");
+            Assert.That(position, Is.Zero);
+            Assert.That(runtime.TryQueueClick("cube", () => true), Is.True);
+            runtime.Tick();
+            Assert.That(position, Is.EqualTo(2f));
+            Assert.That(transport.ApiReply, Does.Contain("\"value\":\"ready\""));
+            runtime.Tick();
+            Assert.That(transport.Commands, Is.EqualTo(new[] { "start", "complete", "update" }));
+            Assert.That(transport.Click, Is.EqualTo("cube"));
+        }
+
+        private sealed class WorkerTransport : IHomlJavaScriptWorkerTransport
+        {
+            internal readonly UniTaskCompletionSource<string> StartReply = new UniTaskCompletionSource<string>();
+            internal readonly List<string> Commands = new List<string>();
+            internal string ApiReply;
+            internal string Click;
+
+            public UniTask Initialize(string bootstrap, IReadOnlyList<string> scripts, CancellationToken token)
+            {
+                Assert.That(bootstrap, Does.Contain("__homlDrain"));
+                Assert.That(scripts, Is.EqualTo(new[] { "function start() {}" }));
+                return UniTask.CompletedTask;
+            }
+
+            public UniTask<string> Evaluate(string command, string clickTarget, string apiReplyJson, CancellationToken token)
+            {
+                Commands.Add(command);
+                ApiReply = apiReplyJson;
+                Click = clickTarget;
+                return command == "start" ? StartReply.Task : UniTask.FromResult("");
+            }
+
+            public void Dispose() { }
+        }
+
+        [Test]
         public void HostClicksQueueOnceForKnownEntitiesAndRespectPause()
         {
             var document = Parser.getInstance().parse(new Uri("https://example.org/click.homl"),
