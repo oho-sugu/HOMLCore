@@ -75,7 +75,7 @@ namespace Orthoverse
 
             try
             {
-                await PopulateDocument(markup, doc, homl, token);
+                await PopulateDocument(markup, doc, token);
                 return doc;
             }
             catch
@@ -86,7 +86,7 @@ namespace Orthoverse
         }
 
         private async UniTask PopulateDocument(
-            HomlMarkup markup, Document doc, string source, CancellationToken token)
+            HomlMarkup markup, Document doc, CancellationToken token)
         {
             var scripts = new string[markup.JavaScript.Count];
             for (var i = 0; i < scripts.Length; i++)
@@ -173,7 +173,8 @@ namespace Orthoverse
             }
 
             token.ThrowIfCancellationRequested();
-            doc.init(parseRecurse(markup.Roots, doc, doc.transform), source);
+            parseRecurse(markup.Roots, doc, doc.transform);
+            doc.Initialize();
         }
 
         private EntityBase[] parseRecurse(IReadOnlyList<HomlElement> nodes, Document doc, Transform parent){

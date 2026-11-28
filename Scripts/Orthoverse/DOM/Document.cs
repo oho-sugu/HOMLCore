@@ -18,9 +18,7 @@ namespace Orthoverse.DOM
     public class Document : MonoBehaviour
     {
         // private script
-        private EntityBase[] rootEntity;
         public string title;
-        private string originalHoml;
         public Uri uri;
         private string script;
         private LegacyLuaRuntime luaRuntime;
@@ -65,13 +63,17 @@ namespace Orthoverse.DOM
         public DocumentManager dm;
 
         [MoonSharpHidden]
-        public void init(EntityBase[] roots, string original){
-            gameObject.name = "Document";
-            rootEntity = roots;
-            originalHoml = original;
+        public void init(EntityBase[] roots, string original)
+        {
             foreach(EntityBase node in roots){
                 node.gameObject.transform.SetParent(this.gameObject.transform,false);
             }
+            Initialize();
+        }
+
+        internal void Initialize()
+        {
+            gameObject.name = "Document";
             documentCollider = gameObject.AddComponent<BoxCollider>();
             documentCollider.isTrigger = true;
             resetBoxCollider();
