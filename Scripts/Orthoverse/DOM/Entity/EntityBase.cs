@@ -71,9 +71,9 @@ namespace Orthoverse.DOM.Entity
         }
 
         protected void addComponentMapping(string componentName, string property){
-            var attrName = Regex.Replace(property, "([a-z])([A-Z])", "$1-$2");
+            var attrName = Regex.Replace(property, "([a-z])([A-Z])", "$1-$2").ToLowerInvariant();
             if(attrAlias.ContainsKey(attrName)){
-                attrName = componentName + "-" + property;
+                attrName = componentName + "-" + attrName;
             }
             attrAlias.Add(attrName, new ComponentAttribute(componentName,property));
         }

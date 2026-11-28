@@ -10,6 +10,7 @@ namespace Orthoverse.DOM.Entity
             EntityTemplate.addEntityTemplate("a-box",typeof(ABox));
             EntityTemplate.addEntityTemplate("a-sphere",typeof(ASphere));
             EntityTemplate.addEntityTemplate("a-plane",typeof(APlane));
+            EntityTemplate.addEntityTemplate("a-circle",typeof(ACircle));
             EntityTemplate.addEntityTemplate("a-entity",typeof(AEntity));
             EntityTemplate.addEntityTemplate("a-scene",typeof(AScene));
             EntityTemplate.addEntityTemplate("a-cone",typeof(ACone));
