@@ -21,8 +21,11 @@ namespace Orthoverse.DOM
         public string title;
         private string originalHoml;
         public Uri uri;
-        public string script;
-        private Script _scriptContext;
+        private string script;
+        private LegacyLuaRuntime luaRuntime;
+        private bool scriptsPaused;
+        private double scriptUpdateInterval;
+        private double nextScriptUpdate;
         public OnClick event_click;
         public OnOver event_over;
         public OnOut event_out;
@@ -101,8 +104,8 @@ namespace Orthoverse.DOM
         }
 
         [MoonSharpHidden]
-        public void addScript(string str){
-            script += str;
+        internal void addScript(string str){
+            script = script == null ? str : script + "\n" + str;
         }
 
         [MoonSharpHidden]
@@ -116,39 +119,47 @@ namespace Orthoverse.DOM
             return e;
         }
 
-        // Start is called before the first frame update
+        /// <summary>Enables legacy Lua for a document whose source the host trusts.</summary>
         [MoonSharpHidden]
-        void Start()
+        public void EnableTrustedLua()
         {
-            _scriptContext = new Script();
-            UserData.RegistrationPolicy = InteropRegistrationPolicy.Automatic;
-            _scriptContext.Globals["document"] = this;
-            if(script != null) _scriptContext.DoString(script);
-            
-            try{
-                _scriptContext.Call(_scriptContext.Globals["start"]);
-            } catch (Exception e){
-            }
+            if (!string.IsNullOrEmpty(script))
+                luaRuntime ??= new LegacyLuaRuntime(this, script);
         }
 
-        private bool hasUpdate = true;
-        // Update is called once per frame
+        /// <summary>Pauses or throttles Lua start/update callbacks. Input callbacks are dispatched separately.</summary>
         [MoonSharpHidden]
-        void Update()
+        public void SetScriptSchedule(bool paused, double updateIntervalSeconds = 0)
         {
-            if(hasUpdate){
-                try{
-                    _scriptContext.Call(_scriptContext.Globals["update"]);
-                } catch (Exception e){
-                    hasUpdate = false;
-                }
-            }
+            if (updateIntervalSeconds < 0 || double.IsNaN(updateIntervalSeconds) ||
+                double.IsInfinity(updateIntervalSeconds))
+                throw new ArgumentOutOfRangeException(nameof(updateIntervalSeconds));
+
+            scriptsPaused = paused;
+            scriptUpdateInterval = updateIntervalSeconds;
+            nextScriptUpdate = 0;
         }
 
         [MoonSharpHidden]
-        public void RunScript(string _scr){
-            _scriptContext.DoString(_scr);
+        private void Update()
+        {
+            if (luaRuntime == null || scriptsPaused)
+                return;
 
+            var now = Time.unscaledTimeAsDouble;
+            if (now < nextScriptUpdate)
+                return;
+
+            nextScriptUpdate = now + scriptUpdateInterval;
+            try
+            {
+                luaRuntime.Tick();
+            }
+            catch (Exception error)
+            {
+                Debug.LogException(error, this);
+                luaRuntime = null;
+            }
         }
 
         [MoonSharpHidden]
@@ -156,6 +167,7 @@ namespace Orthoverse.DOM
             if (this != null)
             {
                 gameObject.SetActive(false);
+                luaRuntime = null;
                 ReleaseAssets();
                 Destroy(gameObject);
             }
@@ -186,6 +198,40 @@ namespace Orthoverse.DOM
 
         public void SetActive(bool b){
             gameObject.SetActive(b);
+        }
+    }
+
+    internal sealed class LegacyLuaRuntime
+    {
+        private readonly Document document;
+        private readonly string source;
+        private Script context;
+        private DynValue update;
+
+        public LegacyLuaRuntime(Document document, string source)
+        {
+            this.document = document;
+            this.source = source;
+        }
+
+        public void Tick()
+        {
+            if (context == null)
+            {
+                context = new Script();
+                UserData.RegistrationPolicy = InteropRegistrationPolicy.Automatic;
+                context.Globals["document"] = document;
+                if (!string.IsNullOrEmpty(source))
+                    context.DoString(source);
+
+                var start = context.Globals.Get("start");
+                if (start.Type == DataType.Function)
+                    context.Call(start);
+                update = context.Globals.Get("update");
+            }
+
+            if (update.Type == DataType.Function)
+                context.Call(update);
         }
     }
 }
