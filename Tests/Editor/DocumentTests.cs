@@ -166,7 +166,7 @@ namespace Orthoverse.Tests
                 Assert.That(runtimes.TrueForAll(runtime => runtime.Ticks == 0), Is.True);
                 const BindingFlags documentFlags = BindingFlags.Instance | BindingFlags.NonPublic;
                 var dirty = typeof(Document).GetField("boundsNeedRefresh", documentFlags);
-                typeof(Document).GetMethod("InvalidateBounds", documentFlags).Invoke(documents[0], null);
+                documents[0].InvalidateBounds();
                 Assert.That(dirty.GetValue(documents[0]), Is.True);
                 advance.Invoke(scheduler, null);
                 Assert.That(dirty.GetValue(documents[0]), Is.False);
@@ -613,12 +613,11 @@ namespace Orthoverse.Tests
                 Assert.That(bounds.size.y, Is.EqualTo(2).Within(0.001));
                 Assert.That(bounds.size.z, Is.EqualTo(3).Within(0.001));
 
-                var invalidate = typeof(Document).GetMethod("InvalidateBounds", BindingFlags.Instance | BindingFlags.NonPublic);
                 var tick = typeof(Document).GetMethod("TickScheduledWork", BindingFlags.Instance | BindingFlags.NonPublic);
                 cube.transform.localPosition = new Vector3(4, 0, 0);
-                invalidate.Invoke(document, null);
+                document.InvalidateBounds();
                 cube.transform.localPosition = new Vector3(5, 0, 0);
-                invalidate.Invoke(document, null);
+                document.InvalidateBounds();
                 Assert.That(bounds.center.x, Is.EqualTo(2).Within(0.001));
                 tick.Invoke(document, new object[] { 0d });
                 Assert.That(bounds.center.x, Is.EqualTo(5).Within(0.001));

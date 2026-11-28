@@ -31,7 +31,7 @@ namespace Orthoverse.Tests
                 var model = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 model.transform.SetParent(document.transform, false);
                 model.transform.localPosition = viewer.transform.position;
-                typeof(Document).GetMethod("InvalidateBounds", flags).Invoke(document, null);
+                document.InvalidateBounds();
                 proximity.RefreshNow();
 
                 Assert.That(document.bounds.center, Is.EqualTo(viewer.transform.position));

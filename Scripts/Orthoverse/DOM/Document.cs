@@ -104,9 +104,12 @@ namespace Orthoverse.DOM
             documentCollider.enabled = hasBounds;
         }
 
-        internal void InvalidateBounds()
+        /// <summary>Queues a refresh of the document's computed bounds after host-side geometry changes.</summary>
+        /// <remarks>Call on the Unity main thread. Repeated requests are coalesced. Explicit HOML bounds take precedence.</remarks>
+        [MoonSharpHidden]
+        public void InvalidateBounds()
         {
-            if (boundsGiven || documentCollider == null || boundsNeedRefresh)
+            if (disposed || boundsGiven || documentCollider == null || boundsNeedRefresh)
                 return;
 
             boundsNeedRefresh = true;
