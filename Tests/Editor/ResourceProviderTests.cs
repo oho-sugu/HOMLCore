@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using Cysharp.Threading.Tasks;
@@ -13,6 +14,57 @@ namespace Orthoverse.Tests
 {
     public sealed class ResourceProviderTests
     {
+        [Test]
+        public void ExternalClassicScriptsUseHostProviderAndKeepDocumentOrder()
+        {
+            var host = new GameObject("Script resource provider test");
+            try
+            {
+                var manager = host.AddComponent<DocumentManager>();
+                var uri = new Uri("https://example.org/exhibit/index.homl");
+                var scriptUri = new Uri(uri, "widgets.js?v=1&debug=0");
+                int requests = 0;
+                manager.ResourceProvider = (documentUri, resourceUri, kind, token) =>
+                {
+                    Assert.That(documentUri, Is.EqualTo(uri));
+                    Assert.That(resourceUri, Is.EqualTo(scriptUri));
+                    Assert.That(kind, Is.EqualTo(HomlResourceKind.JavaScript));
+                    requests++;
+                    return UniTask.FromResult(Encoding.UTF8.GetBytes("\uFEFFrunWidget();"));
+                };
+                const string markup = @"<script>prepare();</script>
+                    <script src=""widgets.js?v=1&amp;debug=0"">ignored();</script>
+                    <script type=""module"" src=""ignored.js""></script><script>finish();</script>";
+                var document = manager.OpenMarkupAsync(markup, uri).GetAwaiter().GetResult().GetCurrent();
+                var field = typeof(Orthoverse.DOM.Document).GetField("javaScriptSource",
+                    BindingFlags.NonPublic | BindingFlags.Instance);
+                Assert.That(field.GetValue(document), Is.EqualTo(new[] { "prepare();", "runWidget();", "finish();" }));
+                Assert.That(requests, Is.EqualTo(1));
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
+        public void ExternalScriptWithoutHostProviderDoesNotOpenDocument()
+        {
+            var host = new GameObject("Script resource denial test");
+            try
+            {
+                var manager = host.AddComponent<DocumentManager>();
+                var operation = manager.OpenMarkupAsync(@"<script src=""https://example.org/widget.js""></script>",
+                    new Uri("https://example.org/world.homl"));
+                Assert.Throws<UnauthorizedAccessException>(() => operation.GetAwaiter().GetResult());
+                Assert.That(host.transform.childCount, Is.Zero);
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+
         [Test]
         public void HostServesMarkupTextureAndAssetWithoutNetwork()
         {

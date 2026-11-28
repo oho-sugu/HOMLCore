@@ -13,7 +13,8 @@ namespace Orthoverse
         Texture,
         Asset,
         Model,
-        ModelDependency
+        ModelDependency,
+        JavaScript
     }
 
     /// <summary>Supplies resource bytes or throws to reject a request. A rejection never falls back to the network.</summary>
@@ -43,6 +44,15 @@ namespace Orthoverse
             request.timeout = 30;
             await request.SendWebRequest().WithCancellation(token);
             return request.downloadHandler.text;
+        }
+
+        internal async UniTask<string> ReadJavaScript(Uri uri, CancellationToken token)
+        {
+            if (provider == null)
+                throw new UnauthorizedAccessException("External JavaScript requires a HOML resource provider.");
+
+            var bytes = await ReadBytes(uri, HomlResourceKind.JavaScript, token);
+            return Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF');
         }
 
         internal async UniTask<byte[]> ReadBytes(Uri uri, HomlResourceKind kind, CancellationToken token)

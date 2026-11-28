@@ -10,10 +10,10 @@ namespace Orthoverse
         public IReadOnlyList<HomlElement> Assets { get; }
         public IReadOnlyList<string> ImageSources { get; }
         public IReadOnlyList<string> LuaScripts { get; }
-        public IReadOnlyList<string> JavaScript { get; }
+        public IReadOnlyList<HomlScript> JavaScript { get; }
 
         private HomlMarkup(List<HomlElement> roots, List<HomlElement> assets, List<string> imageSources,
-            List<string> luaScripts, List<string> javaScript)
+            List<string> luaScripts, List<HomlScript> javaScript)
         {
             Roots = roots.AsReadOnly();
             Assets = assets.AsReadOnly();
@@ -32,14 +32,14 @@ namespace Orthoverse
             var assets = new List<HomlElement>();
             var imageSources = new List<string>();
             var luaScripts = new List<string>();
-            var javaScript = new List<string>();
+            var javaScript = new List<HomlScript>();
             var roots = ReadElements(html.DocumentNode, assets, imageSources, luaScripts, javaScript);
             return new HomlMarkup(roots, assets, imageSources, luaScripts, javaScript);
         }
 
         private static List<HomlElement> ReadElements(
             HtmlNode parent, List<HomlElement> assets, List<string> imageSources,
-            List<string> luaScripts, List<string> javaScript)
+            List<string> luaScripts, List<HomlScript> javaScript)
         {
             var elements = new List<HomlElement>();
             foreach (var node in parent.ChildNodes)
@@ -54,13 +54,16 @@ namespace Orthoverse
                         imageSources.Add(source);
                 }
 
-                if (node.Name == "script" && node.Attributes["src"] == null)
+                if (node.Name == "script")
                 {
                     var type = node.GetAttributeValue("type", "").Trim().ToLowerInvariant();
-                    if (type == "text/lua")
+                    var source = node.Attributes["src"]?.Value;
+                    if (type == "text/lua" && source == null)
                         luaScripts.Add(node.InnerText);
                     else if (type == "" || type == "text/javascript" || type == "application/javascript")
-                        javaScript.Add(node.InnerText);
+                        javaScript.Add(source == null
+                            ? new HomlScript(node.InnerText, null)
+                            : new HomlScript(null, HtmlEntity.DeEntitize(source).Trim()));
                 }
 
                 var attributes = new List<KeyValuePair<string, string>>(node.Attributes.Count);
@@ -79,6 +82,18 @@ namespace Orthoverse
             }
 
             return elements;
+        }
+    }
+
+    internal readonly struct HomlScript
+    {
+        public string Text { get; }
+        public string Source { get; }
+
+        public HomlScript(string text, string source)
+        {
+            Text = text;
+            Source = source;
         }
     }
 

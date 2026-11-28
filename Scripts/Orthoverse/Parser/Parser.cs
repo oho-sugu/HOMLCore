@@ -83,6 +83,23 @@ namespace Orthoverse
         private async UniTask PopulateDocument(
             HomlMarkup markup, Document doc, string source, CancellationToken token)
         {
+            var scripts = new string[markup.JavaScript.Count];
+            for (var i = 0; i < scripts.Length; i++)
+            {
+                var script = markup.JavaScript[i];
+                if (script.Source == null)
+                {
+                    scripts[i] = script.Text;
+                    continue;
+                }
+
+                if (script.Source.Length == 0 || !Uri.TryCreate(doc.uri, script.Source, out var uri))
+                    throw new FormatException("The external JavaScript source URI is invalid.");
+
+                scripts[i] = await doc.Resources.ReadJavaScript(uri, token);
+            }
+            doc.SetJavaScriptSource(scripts);
+
             foreach (var n in markup.Assets){
                 string id;
                 switch(n.Name){
@@ -142,7 +159,6 @@ namespace Orthoverse
                 doc.addScript(script);
             }
 
-            doc.SetJavaScriptSource(markup.JavaScript);
             token.ThrowIfCancellationRequested();
             doc.init(parseRecurse(markup.Roots, doc, doc.transform), source);
         }
