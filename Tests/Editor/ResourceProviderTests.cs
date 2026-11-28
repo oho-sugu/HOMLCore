@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
@@ -15,6 +16,56 @@ namespace Orthoverse.Tests
 {
     public sealed class ResourceProviderTests
     {
+        [UnityTest]
+        public IEnumerator HiddenModelStartsFetchingOnFirstActivation()
+        {
+            yield return new EnterPlayMode();
+            yield return VerifyHiddenModelActivation();
+            yield return new ExitPlayMode();
+        }
+
+        private static IEnumerator VerifyHiddenModelActivation()
+        {
+            var host = new GameObject("Deferred model test");
+            var pending = new UniTaskCompletionSource<byte[]>();
+            try
+            {
+                var manager = host.AddComponent<DocumentManager>();
+                manager.ElementLayerString = "Default";
+                manager.DocumentLayerString = "Ignore Raycast";
+                var requests = new List<Uri>();
+                CancellationToken resourceToken = default;
+                manager.ResourceProvider = (_, address, kind, token) =>
+                {
+                    Assert.That(kind, Is.EqualTo(HomlResourceKind.Asset));
+                    requests.Add(address);
+                    resourceToken = token;
+                    return pending.Task;
+                };
+                const string markup = @"<a-assets>
+                    <a-asset-item id=""item"" src=""model.glb"" preload=""false""></a-asset-item>
+                    </a-assets><a-gltf-model id=""model"" src=""#item"" visible=""false""></a-gltf-model>";
+                var address = new Uri("https://example.org/scene.homl");
+                var document = manager.OpenMarkupAsync(markup, address).GetAwaiter().GetResult().GetCurrent();
+                yield return null;
+                Assert.That(requests, Is.Empty);
+
+                document.GetEntityByID("model").gameObject.SetActive(true);
+                yield return null;
+                Assert.That(requests, Is.EqualTo(new[] { new Uri(address, "model.glb") }));
+                Assert.That(resourceToken.CanBeCanceled, Is.True);
+
+                document.Dispose();
+                yield return null;
+                Assert.That(resourceToken.IsCancellationRequested, Is.True);
+            }
+            finally
+            {
+                pending.TrySetResult(Array.Empty<byte>());
+                Object.Destroy(host);
+            }
+        }
+
         [Test]
         public void CancelingAnOpenDoesNotWaitForTheResourceProvider()
         {

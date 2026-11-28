@@ -39,6 +39,18 @@ namespace Orthoverse.DOM.Component
         private async UniTask Load(EntityBase entity, string source)
         {
             var token = entity.destroyCancellationToken;
+            try
+            {
+                await LoadModel(entity, source, token);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                // Destroying the entity cancels its pending model load.
+            }
+        }
+
+        private async UniTask LoadModel(EntityBase entity, string source, CancellationToken token)
+        {
             var document = entity.rootDocument;
             byte[] bytes;
             string modelName;
