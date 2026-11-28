@@ -31,6 +31,11 @@ namespace Orthoverse
 
         public GameObject Cube404;
         public GameObject CubeError;
+
+        [Tooltip("Optional material template used for standard HOML surfaces.")]
+        public UnityEngine.Material StandardMaterialTemplate;
+        [Tooltip("Optional unlit material template used for flat HOML surfaces.")]
+        public UnityEngine.Material FlatMaterialTemplate;
         
         public static int ElementLayer;
         public static int DocumentLayer;
@@ -131,7 +136,7 @@ namespace Orthoverse
                 }
             }
 
-            var document = await p.parse(uri, markup, token);
+            var document = await p.Parse(uri, markup, StandardMaterialTemplate, FlatMaterialTemplate, token);
             Container created = null;
             try
             {

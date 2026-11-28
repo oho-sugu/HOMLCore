@@ -57,7 +57,11 @@ namespace Orthoverse
             }
         }
 
-        public async UniTask<Document> parse(Uri uri, string homl, CancellationToken token = default)
+        public UniTask<Document> parse(Uri uri, string homl, CancellationToken token = default) =>
+            Parse(uri, homl, null, null, token);
+
+        internal async UniTask<Document> Parse(Uri uri, string homl, UnityEngine.Material standardTemplate,
+            UnityEngine.Material flatTemplate, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             var markup = HomlMarkup.Parse(homl);
@@ -65,6 +69,8 @@ namespace Orthoverse
             root.SetActive(false);
             var doc = root.AddComponent<Document>();
             doc.uri = uri;
+            doc.StandardMaterialTemplate = standardTemplate;
+            doc.FlatMaterialTemplate = flatTemplate;
 
             try
             {
@@ -193,4 +199,3 @@ namespace Orthoverse
         }
     }
 }
-  

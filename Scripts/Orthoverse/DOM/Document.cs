@@ -49,6 +49,8 @@ namespace Orthoverse.DOM
         public Dictionary<string, byte[]> assetItems = new Dictionary<string, byte[]>();
         internal Dictionary<string, Uri> AssetSourceUris { get; } = new Dictionary<string, Uri>();
         private List<UnityEngine.Object> ownedRenderAssets;
+        internal UnityEngine.Material StandardMaterialTemplate { get; set; }
+        internal UnityEngine.Material FlatMaterialTemplate { get; set; }
 
         internal void OwnRenderAsset(UnityEngine.Object asset)
         {
