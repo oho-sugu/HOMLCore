@@ -88,9 +88,10 @@ namespace Orthoverse.Tests
                 var runtime = new SceneRuntime();
                 var allowed = true;
                 var calls = 0;
+                var pending = new UniTaskCompletionSource<string>();
                 var operations = new Dictionary<string, HomlApiOperation>
                 {
-                    ["read"] = (_, _) => UniTask.FromResult((++calls).ToString())
+                    ["read"] = (_, _) => ++calls == 1 ? UniTask.FromResult("first") : pending.Task
                 };
                 document.AttachJavaScriptRuntime(runtime, operations: operations,
                     authorizeApiOperation: name => allowed && name == "read");
@@ -107,6 +108,15 @@ namespace Orthoverse.Tests
                 runtime.Tick();
                 Assert.That(runtime.Completion, Does.Contain("\"ok\":false"));
                 Assert.That(calls, Is.EqualTo(1));
+
+                allowed = true;
+                runtime.Receive(batch);
+                allowed = false;
+                pending.TrySetResult("private result");
+                runtime.Tick();
+                Assert.That(runtime.Completion, Does.Contain("\"ok\":false"));
+                Assert.That(runtime.Completion, Does.Not.Contain("private result"));
+                Assert.That(calls, Is.EqualTo(2));
             }
             finally
             {

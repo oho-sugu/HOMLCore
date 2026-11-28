@@ -174,7 +174,7 @@ namespace Orthoverse.DOM
         /// <summary>Transfers ownership of a fresh runtime to this document.</summary>
         /// <remarks>Each scene change requires authorization from its corresponding policy.
         /// API calls require registration and are checked against the optional API policy on dispatch.
-        /// Changing that policy affects subsequent calls.</remarks>
+        /// An in-flight call checks the API policy again after its operation completes.</remarks>
         [MoonSharpHidden]
         public void AttachJavaScriptRuntime(IHomlJavaScriptRuntime runtime,
             Func<string, bool> authorizePosition = null,
@@ -268,7 +268,21 @@ namespace Orthoverse.DOM
                 throw new UnauthorizedAccessException("The host has not authorized this operation.");
 
             token.ThrowIfCancellationRequested();
-            return operation(payload, token);
+            var result = operation(payload, token);
+            return allowApiOperation == null ? result : AuthorizeApiResult(runtime, name, result, token);
+        }
+
+        private async UniTask<string> AuthorizeApiResult(IHomlJavaScriptRuntime runtime, string name,
+            UniTask<string> operation, CancellationToken token)
+        {
+            var result = await operation.AttachExternalCancellation(token);
+            await UniTask.SwitchToMainThread();
+            token.ThrowIfCancellationRequested();
+            if (javaScriptRuntime != runtime || allowApiOperation?.Invoke(name) == false ||
+                javaScriptRuntime != runtime)
+                throw new UnauthorizedAccessException("The host no longer authorizes this operation.");
+
+            return result;
         }
 
         private bool TrySetVisibility(IHomlJavaScriptRuntime runtime, string id, bool visible)
