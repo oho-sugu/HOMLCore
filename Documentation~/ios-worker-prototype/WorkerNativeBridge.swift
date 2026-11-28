@@ -37,7 +37,9 @@ public func homlWorkerHostRequest(_ handle: UnsafeMutableRawPointer?, _ requestI
             let result = try await dispatch(source, to: host)
             result.withCString { reply(requestId, 1, $0) }
         } catch {
-            reply(requestId, 0, nil)
+            let details = error as NSError
+            let message = (details.userInfo["WKJavaScriptExceptionMessage"] as? String) ?? details.localizedDescription
+            String(message.prefix(512)).withCString { reply(requestId, 0, $0) }
         }
     }
 }

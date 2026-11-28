@@ -82,10 +82,13 @@ namespace Orthoverse.Samples
             if (!Requests.TryGetValue(id, out var request))
                 return;
 
-            if (succeeded != 0 && bytes != IntPtr.Zero)
-                request.TrySetResult(Marshal.PtrToStringUTF8(bytes));
+            var message = bytes == IntPtr.Zero ? null : Marshal.PtrToStringUTF8(bytes);
+            if (succeeded != 0 && message != null)
+                request.TrySetResult(message);
             else
-                request.TrySetException(new InvalidOperationException("The iOS worker request failed."));
+                request.TrySetException(new InvalidOperationException(string.IsNullOrEmpty(message)
+                    ? "The iOS worker request failed."
+                    : "The iOS worker request failed: " + message));
         }
 
         public void Dispose()
