@@ -81,16 +81,18 @@ namespace Orthoverse.DOM
         private readonly HomlSetPosition setPosition;
         private readonly HomlSetVisible setVisible;
         private readonly HomlCallApi callApi;
+        private readonly Func<string, bool> authorizeApiDelivery;
         private ApiReply apiReply;
         private bool apiPending;
         private bool disposed;
 
         internal HomlJavaScriptMessages(HomlSetPosition setPosition, HomlCallApi callApi,
-            HomlSetVisible setVisible)
+            HomlSetVisible setVisible, Func<string, bool> authorizeApiDelivery)
         {
             this.setPosition = setPosition ?? throw new ArgumentNullException(nameof(setPosition));
             this.setVisible = setVisible;
             this.callApi = callApi;
+            this.authorizeApiDelivery = authorizeApiDelivery;
         }
 
         internal string TakeCompletion()
@@ -98,9 +100,23 @@ namespace Orthoverse.DOM
             if (apiReply == null)
                 return null;
 
-            var completion = JsonUtility.ToJson(apiReply);
+            var reply = apiReply;
             apiReply = null;
-            return "globalThis.__homlComplete(" + completion + ");";
+            if (reply.ok && authorizeApiDelivery != null)
+            {
+                try
+                {
+                    reply.ok = authorizeApiDelivery(reply.operation);
+                }
+                catch (Exception)
+                {
+                    reply.ok = false;
+                }
+                if (!reply.ok)
+                    reply.value = "";
+            }
+
+            return disposed ? null : "globalThis.__homlComplete(" + JsonUtility.ToJson(reply) + ");";
         }
 
         internal void ApplyReply(string payload)
@@ -142,7 +158,7 @@ namespace Orthoverse.DOM
         private async UniTask DispatchApi(ApiRequest request)
         {
             apiPending = true;
-            var completion = new ApiReply { id = request.id };
+            var completion = new ApiReply { id = request.id, operation = request.name };
             try
             {
                 if (callApi != null && request.id > 0 &&
@@ -207,6 +223,7 @@ namespace Orthoverse.DOM
         [Serializable]
         private sealed class ApiReply
         {
+            [NonSerialized] public string operation;
             public int id;
             public bool ok;
             public string value = "";

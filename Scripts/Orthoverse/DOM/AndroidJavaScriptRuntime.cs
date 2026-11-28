@@ -32,13 +32,13 @@ namespace Orthoverse.DOM
             Start(scripts, setPosition, callApi, null);
 
         public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition,
-            HomlCallApi callApi, HomlSetVisible setVisible)
+            HomlCallApi callApi, HomlSetVisible setVisible, Func<string, bool> authorizeApiDelivery = null)
         {
             if (disposed || isolate != null)
                 throw new InvalidOperationException("The Android JavaScript runtime cannot be started.");
 
             isolate = sandbox.CreateIsolate();
-            messages = new HomlJavaScriptMessages(setPosition, callApi, setVisible);
+            messages = new HomlJavaScriptMessages(setPosition, callApi, setVisible, authorizeApiDelivery);
             startup = scripts;
         }
 
@@ -58,6 +58,8 @@ namespace Orthoverse.DOM
                 return;
 
             var completion = messages.TakeCompletion();
+            if (disposed)
+                return;
             if (completion != null)
                 Evaluate(completion, false).Forget();
             else if (startup == null)

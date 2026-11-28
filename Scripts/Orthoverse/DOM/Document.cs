@@ -174,7 +174,7 @@ namespace Orthoverse.DOM
         /// <summary>Transfers ownership of a fresh runtime to this document.</summary>
         /// <remarks>Each scene change requires authorization from its corresponding policy.
         /// API calls require registration and are checked against the optional API policy on dispatch.
-        /// An in-flight call checks the API policy again after its operation completes.</remarks>
+        /// Calls check authorization again after completion and scene runtimes check it before delivery.</remarks>
         [MoonSharpHidden]
         public void AttachJavaScriptRuntime(IHomlJavaScriptRuntime runtime,
             Func<string, bool> authorizePosition = null,
@@ -218,7 +218,9 @@ namespace Orthoverse.DOM
                     HomlCallApi callApi = (name, payload, token) => CallApi(runtime, name, payload, token);
                     if (runtime is IHomlJavaScriptSceneRuntime sceneRuntime)
                         sceneRuntime.Start(javaScriptSource, setPosition, callApi,
-                            (id, visible) => TrySetVisibility(runtime, id, visible));
+                            (id, visible) => TrySetVisibility(runtime, id, visible),
+                            allowApiOperation == null ? null : name => IsApiResultAuthorized(runtime, name) &&
+                                !ScriptsArePaused && isActiveAndEnabled);
                     else if (runtime is IHomlJavaScriptApiRuntime apiRuntime)
                         apiRuntime.Start(javaScriptSource, setPosition, callApi);
                     else
@@ -278,12 +280,15 @@ namespace Orthoverse.DOM
             var result = await operation.AttachExternalCancellation(token);
             await UniTask.SwitchToMainThread();
             token.ThrowIfCancellationRequested();
-            if (javaScriptRuntime != runtime || allowApiOperation?.Invoke(name) == false ||
-                javaScriptRuntime != runtime)
+            if (!IsApiResultAuthorized(runtime, name))
                 throw new UnauthorizedAccessException("The host no longer authorizes this operation.");
 
             return result;
         }
+
+        private bool IsApiResultAuthorized(IHomlJavaScriptRuntime runtime, string name) =>
+            javaScriptRuntime == runtime && allowApiOperation?.Invoke(name) != false &&
+            javaScriptRuntime == runtime;
 
         private bool TrySetVisibility(IHomlJavaScriptRuntime runtime, string id, bool visible)
         {

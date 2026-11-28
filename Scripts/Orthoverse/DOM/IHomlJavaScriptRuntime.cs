@@ -34,6 +34,6 @@ namespace Orthoverse.DOM
     public interface IHomlJavaScriptSceneRuntime : IHomlJavaScriptApiRuntime
     {
         void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition,
-            HomlCallApi callApi, HomlSetVisible setVisible);
+            HomlCallApi callApi, HomlSetVisible setVisible, Func<string, bool> authorizeApiDelivery = null);
     }
 }

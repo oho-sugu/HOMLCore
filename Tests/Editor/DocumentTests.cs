@@ -117,6 +117,18 @@ namespace Orthoverse.Tests
                 Assert.That(runtime.Completion, Does.Contain("\"ok\":false"));
                 Assert.That(runtime.Completion, Does.Not.Contain("private result"));
                 Assert.That(calls, Is.EqualTo(2));
+
+                pending = new UniTaskCompletionSource<string>();
+                allowed = true;
+                runtime.Receive(batch);
+                document.SetScriptSchedule(true);
+                pending.TrySetResult("held result");
+                allowed = false;
+                document.SetScriptSchedule(false);
+                runtime.Tick();
+                Assert.That(runtime.Completion, Does.Contain("\"ok\":false"));
+                Assert.That(runtime.Completion, Does.Not.Contain("held result"));
+                Assert.That(calls, Is.EqualTo(3));
             }
             finally
             {
@@ -196,12 +208,12 @@ namespace Orthoverse.Tests
                 throw new NotSupportedException();
 
             public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition,
-                HomlCallApi callApi, HomlSetVisible setVisible)
+                HomlCallApi callApi, HomlSetVisible setVisible, Func<string, bool> authorizeApiDelivery = null)
             {
                 SetPosition = setPosition;
                 SetVisible = setVisible;
                 bridge = (IDisposable)Activator.CreateInstance(BridgeType, BridgeMethods, null,
-                    new object[] { setPosition, callApi, setVisible }, null);
+                    new object[] { setPosition, callApi, setVisible, authorizeApiDelivery }, null);
             }
 
             internal void Receive(string payload) =>

@@ -29,14 +29,14 @@ namespace Orthoverse.DOM
             Start(scripts, setPosition, callApi, null);
 
         public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition,
-            HomlCallApi callApi, HomlSetVisible setVisible)
+            HomlCallApi callApi, HomlSetVisible setVisible, Func<string, bool> authorizeApiDelivery = null)
         {
             if (disposed || context != IntPtr.Zero)
                 throw new InvalidOperationException("The JavaScript context cannot be started.");
 
             try
             {
-                messages = new HomlJavaScriptMessages(setPosition, callApi, setVisible);
+                messages = new HomlJavaScriptMessages(setPosition, callApi, setVisible, authorizeApiDelivery);
                 context = HomlJscCreate();
                 if (context == IntPtr.Zero)
                     throw new InvalidOperationException("Could not create a JavaScriptCore context.");
@@ -60,6 +60,8 @@ namespace Orthoverse.DOM
                 return;
 
             var completion = messages.TakeCompletion();
+            if (disposed)
+                return;
             if (completion != null)
                 Evaluate(completion);
             else
