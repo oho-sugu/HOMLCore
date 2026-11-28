@@ -16,18 +16,23 @@ namespace Orthoverse
         private Transform viewpoint;
         private float nearDistanceSquared;
         private float sleepDistanceSquared;
+        private float wakeDistanceSquared;
         private double reducedUpdateInterval;
         private double nextCheck;
         private bool applied;
 
         /// <summary>Sets the viewpoint and distances in Unity world units. Passing null clears this policy.</summary>
+        /// <remarks>Set wakeDistance below sleepDistance to keep a sleeping document paused until the viewer moves closer.</remarks>
         public void Configure(Transform viewer, float nearDistance = 3, float sleepDistance = 12,
-            double reducedIntervalSeconds = 0.2)
+            double reducedIntervalSeconds = 0.2, float? wakeDistance = null)
         {
             if (!float.IsFinite(nearDistance) || nearDistance < 0)
                 throw new ArgumentOutOfRangeException(nameof(nearDistance));
             if (!float.IsFinite(sleepDistance) || sleepDistance <= nearDistance)
                 throw new ArgumentOutOfRangeException(nameof(sleepDistance));
+            var wake = wakeDistance ?? sleepDistance;
+            if (!float.IsFinite(wake) || wake <= nearDistance || wake > sleepDistance)
+                throw new ArgumentOutOfRangeException(nameof(wakeDistance));
             if (double.IsNaN(reducedIntervalSeconds) || double.IsInfinity(reducedIntervalSeconds) ||
                 reducedIntervalSeconds <= 0)
                 throw new ArgumentOutOfRangeException(nameof(reducedIntervalSeconds));
@@ -35,6 +40,7 @@ namespace Orthoverse
             viewpoint = viewer;
             nearDistanceSquared = nearDistance * nearDistance;
             sleepDistanceSquared = sleepDistance * sleepDistance;
+            wakeDistanceSquared = wake * wake;
             reducedUpdateInterval = reducedIntervalSeconds;
             nextCheck = 0;
             if (viewpoint == null)
@@ -79,8 +85,9 @@ namespace Orthoverse
         private void ApplyPolicy(Document document, Vector3 viewerPosition)
         {
             var distanceSquared = DistanceSquaredToBounds(document, viewerPosition);
+            var pauseThreshold = document.IsProximityPaused ? wakeDistanceSquared : sleepDistanceSquared;
             document.SetProximityScriptSchedule(
-                distanceSquared >= sleepDistanceSquared,
+                distanceSquared >= pauseThreshold,
                 distanceSquared > nearDistanceSquared ? reducedUpdateInterval : 0);
             applied = true;
         }

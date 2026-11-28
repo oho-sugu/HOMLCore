@@ -406,6 +406,8 @@ namespace Orthoverse.DOM
             UpdateSchedule(previousPause, previousInterval);
         }
 
+        internal bool IsProximityPaused => proximityPaused;
+
         internal void SetProximityScriptSchedule(bool paused, double updateIntervalSeconds)
         {
             var previousPause = ScriptsArePaused;

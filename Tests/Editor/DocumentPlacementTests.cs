@@ -22,7 +22,7 @@ namespace Orthoverse.Tests
                 manager.ResolvePlacement = (_, _, _, _) =>
                     new Pose(Vector3.zero, Quaternion.Euler(0, 90, 0));
                 var proximity = root.AddComponent<DocumentProximityController>();
-                proximity.Configure(viewer.transform);
+                proximity.Configure(viewer.transform, wakeDistance: 9);
 
                 var uri = new Uri("https://example.org/world.homl");
                 viewer.transform.position = new Vector3(0, 0, 31);
@@ -44,6 +44,16 @@ namespace Orthoverse.Tests
                 viewer.transform.position = new Vector3(0, 0, 43);
                 apply.Invoke(proximity, new object[] { document });
                 Assert.That(paused.GetValue(document), Is.True);
+
+                viewer.transform.position = new Vector3(0, 0, 40);
+                apply.Invoke(proximity, new object[] { document });
+                Assert.That(paused.GetValue(document), Is.True);
+                viewer.transform.position = new Vector3(0, 0, 38);
+                apply.Invoke(proximity, new object[] { document });
+                Assert.That(paused.GetValue(document), Is.False);
+                viewer.transform.position = new Vector3(0, 0, 40);
+                apply.Invoke(proximity, new object[] { document });
+                Assert.That(paused.GetValue(document), Is.False);
             }
             finally
             {
