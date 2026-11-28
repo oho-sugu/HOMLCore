@@ -1,5 +1,4 @@
-﻿using System.Collections;
-using System.Collections.Generic;
+using System.Threading;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -33,7 +32,6 @@ namespace Orthoverse
         public static int ElementLayer;
         public static int DocumentLayer;
 
-        private static List<Container> containers = new List<Container>();
 
 //        private static Container currentContainer;
         private postInitDocument _postInitDocument;
@@ -64,123 +62,91 @@ namespace Orthoverse
             }
         }
 
-        private Uri makeValidUrl(Document d, string strUri){
-            Uri url;
-            try {
-                if(d == null){
-                    url = new Uri(strUri);
-                } else {
-                    url = new Uri(d.uri, strUri);
-                }
-            } catch(UriFormatException e){
-                Debug.Log("Invalid URL : DocumentManager/makeValidUrl : " + strUri + " " + e);
-                throw new Exception("URL not Valid");
-            }
-            return url;
+        public void open(Document source, string address, OpenMode mode, object parameter)
+        {
+            OpenAsync(source, address, mode, parameter).Forget(Debug.LogException);
         }
 
-        // Entry point of Document Open
-        public void open(Document d,string strUri,OpenMode mode, object param){
-            Uri uri;
-            
-            try{
-                uri = makeValidUrl(d, strUri);
-            } catch (Exception e){
-                Debug.Log("URI Parse Error : " + e);
-                return;
+        public async UniTask<Container> OpenAsync(
+            Document source, string address, OpenMode mode, object parameter = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (mode != OpenMode.blank && mode != OpenMode.self)
+                throw new ArgumentOutOfRangeException(nameof(mode));
+
+            var uri = source == null ? new Uri(address) : new Uri(source.uri, address);
+            var target = mode == OpenMode.self && source != null
+                ? source.GetComponentInParent<Container>()
+                : null;
+            var origin = source != null && source.transform.parent != null
+                ? source.transform.parent.localPosition
+                : Vector3.zero;
+            var targetLifetime = target != null ? target.destroyCancellationToken : default;
+
+            using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(
+                cancellationToken, destroyCancellationToken, targetLifetime);
+            var token = lifetime.Token;
+            token.ThrowIfCancellationRequested();
+
+            string markup;
+            GameObject errorPrefab = null;
+            try
+            {
+                using var request = UnityWebRequest.Get(uri);
+                await request.SendWebRequest().WithCancellation(token);
+                markup = request.downloadHandler.text;
+            }
+            catch (UnityWebRequestException error)
+            {
+                errorPrefab = error.ResponseCode == 404 ? Cube404 : CubeError;
+                if (errorPrefab == null)
+                    throw;
+
+                Debug.LogException(error);
+                markup = "";
             }
 
-            openDoc(d,uri,mode, param).Forget();
-        }
+            var document = await p.parse(uri, markup, token);
+            Container created = null;
+            try
+            {
+                token.ThrowIfCancellationRequested();
+                if (target != null && target.GetCurrent() != source)
+                    throw new OperationCanceledException("The source document is no longer current.");
 
-        private async UniTask<Document> parseDocument(Uri uri, string homl){
-            Document d = await p.parse(uri, homl);
-            d.gameObject.layer = DocumentLayer;
-            return d;
-        }
-
-        private bool flag404 = false;
-        private bool flagError = false;
-
-        async UniTaskVoid openDoc(Document d, Uri uri, OpenMode mode, object param){
-            string data = "";
-            flag404 = false;
-            flagError = false;
-            try{
-                data =  await DownloadHOML(uri);
-            }catch(UnityWebRequestException e){
-                Debug.Log(e);
-                if(e.ResponseCode == 404){
-                    flag404 = true;
-                } else {
-                    flagError = true;
+                document.gameObject.layer = DocumentLayer;
+                document.dm = this;
+                if (errorPrefab != null)
+                {
+                    Instantiate(errorPrefab, document.transform, false);
+                    document.resetBoxCollider();
                 }
-            }
 
-            Document newd = await parseDocument(uri, data);
-            newd.dm = this;
-
-            if(flag404 || flagError){
-                if(flag404){
-                    Instantiate(Cube404, Vector3.zero, Quaternion.identity, newd.transform);
+                if (target == null)
+                {
+                    created = new GameObject("Container").AddComponent<Container>();
+                    created.transform.SetParent(transform, false);
+                    created.transform.localPosition = Placement.PlacementManager.GetNewPosition(origin);
+                    target = created;
                 }
-                if(flagError){
-                    Instantiate(CubeError, Vector3.zero, Quaternion.identity, newd.transform);
-                }
-                newd.resetBoxCollider();
-                flag404 = false;
-                flagError = false;
+
+                document.transform.SetParent(target.transform, false);
+                target.Add(document);
+            }
+            catch
+            {
+                document.Dispose();
+                if (created != null)
+                    created.Dispose();
+                throw;
             }
 
-            switch(mode){
-                case OpenMode.blank:
-                    var containerGameObject = new GameObject("Container");
-                    var container = containerGameObject.AddComponent<Container>();
-                    container.transform.parent = this.transform;
-                    containers.Add(container);
-                    container.Add(newd);
-                    container.transform.localPosition = 
-                        Placement.PlacementManager.GetNewPosition((d != null)? d.transform.parent.localPosition : Vector3.zero);
-                    newd.transform.SetParent(container.transform,false);
+            if (created != null)
+                _postInitDocument?.Invoke(target, parameter);
+            else
+                _postRenewDocument?.Invoke(target);
 
-                    _postInitDocument?.Invoke(container, param);
-
-                    break;
-                case OpenMode.self:
-                    if(d != null){
-                        var _container = d.transform.parent.GetComponent<Container>();
-                        _container.Add(newd);
-                        newd.transform.SetParent(_container.transform, false);
-                        _postRenewDocument(_container);
-                    } else {
-                        var containerGameObject2 = new GameObject("Container");
-                        var container2 = containerGameObject2.AddComponent<Container>();
-                        container2.transform.parent = this.transform;
-                        containers.Add(container2);
-                        container2.Add(newd);
-                        container2.transform.localPosition = 
-                            Placement.PlacementManager.GetNewPosition((d != null)? d.transform.parent.localPosition : Vector3.zero);
-                        newd.transform.SetParent(container2.transform,false);
-
-                        _postInitDocument?.Invoke(container2, param);
-                    }
-                    break;
-            }
-        }
-
-        async UniTask<string> DownloadHOML(Uri uri) {
-            UnityWebRequest req = UnityWebRequest.Get(uri);
-            req.downloadHandler = new DownloadHandlerBuffer();
-
-            await req.SendWebRequest();
-
-            if(req.isNetworkError || req.isHttpError){
-                Debug.Log(req.error);
-                return null;
-            } else {
-                string data = req.downloadHandler.text;
-                return data;
-            }
+            return target;
         }
     }
 }

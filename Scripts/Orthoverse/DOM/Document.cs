@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using System;
@@ -134,9 +134,24 @@ namespace Orthoverse.DOM
 
         [MoonSharpHidden]
         public void Dispose(){
-            if(gameObject!=null)
+            if (this != null)
+            {
+                gameObject.SetActive(false);
+                ReleaseAssets();
                 Destroy(gameObject);
+            }
         }
+        private void OnDestroy() => ReleaseAssets();
+
+        private void ReleaseAssets()
+        {
+            foreach (var texture in textures.Values)
+                Destroy(texture);
+
+            textures.Clear();
+            assetItems.Clear();
+        }
+
         [MoonSharpHidden]
         public void OnClickHandler(){
             event_click?.Invoke();

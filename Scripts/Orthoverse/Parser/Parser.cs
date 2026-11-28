@@ -1,7 +1,6 @@
-using System.Collections;
+using System.Threading;
 using System.Collections.Generic;
 using UnityEngine;
-using System.Runtime.CompilerServices;
 using System;
 
 using Orthoverse.DOM;
@@ -28,50 +27,60 @@ namespace Orthoverse
             EntityFactory.init();
         }
 
-        async UniTask<Texture2D> downloadTexture(Uri uri){
-            var uwr = UnityWebRequestTexture.GetTexture(uri);
-
-            try {
-                await uwr.SendWebRequest();
-            } catch(UnityWebRequestException e){
-                Debug.Log(e);
-                Debug.Log(e.ResponseCode);
+        private async UniTask<Texture2D> downloadTexture(Uri uri, CancellationToken token)
+        {
+            using var request = UnityWebRequestTexture.GetTexture(uri);
+            try
+            {
+                await request.SendWebRequest().WithCancellation(token);
+                return DownloadHandlerTexture.GetContent(request);
             }
-
-            if(uwr.isNetworkError || uwr.isHttpError){
-                Debug.Log(uwr.error);
+            catch (UnityWebRequestException error)
+            {
+                Debug.LogException(error);
                 return null;
-            } else {
-                return DownloadHandlerTexture.GetContent(uwr);
             }
         }
 
-        async UniTask<byte[]> downloadData(Uri uri){
-            var uwr = UnityWebRequest.Get(uri);
-
-            try {
-                await uwr.SendWebRequest();
-            } catch(UnityWebRequestException e){
-                Debug.Log(e);
-                Debug.Log(e.ResponseCode);
+        private async UniTask<byte[]> downloadData(Uri uri, CancellationToken token)
+        {
+            using var request = UnityWebRequest.Get(uri);
+            try
+            {
+                await request.SendWebRequest().WithCancellation(token);
+                return request.downloadHandler.data;
             }
-
-            if(uwr.isNetworkError || uwr.isHttpError){
-                Debug.Log(uwr.error);
+            catch (UnityWebRequestException error)
+            {
+                Debug.LogException(error);
                 return null;
-            } else {
-                return uwr.downloadHandler.data;
             }
         }
-    
-        //[MethodImpl(MethodImplOptions.Synchronized)]
-        public async UniTask<Document> parse(Uri uri, string homl){
+
+        public async UniTask<Document> parse(Uri uri, string homl, CancellationToken token = default)
+        {
+            token.ThrowIfCancellationRequested();
             var markup = HomlMarkup.Parse(homl);
-
-            var docGO = new GameObject();
-            var doc = docGO.AddComponent<Document>() as Document;
+            var root = new GameObject();
+            root.SetActive(false);
+            var doc = root.AddComponent<Document>();
             doc.uri = uri;
 
+            try
+            {
+                await PopulateDocument(markup, doc, homl, token);
+                return doc;
+            }
+            catch
+            {
+                doc.Dispose();
+                throw;
+            }
+        }
+
+        private async UniTask PopulateDocument(
+            HomlMarkup markup, Document doc, string source, CancellationToken token)
+        {
             foreach (var n in markup.Assets){
                 string id;
                 switch(n.Name){
@@ -83,7 +92,7 @@ namespace Orthoverse
                                 if(src!=""){
                                     var srcuri = ParseUtil.absoluteUri(doc.uri, src);
                                     if(srcuri != null) {
-                                        var tex = await downloadTexture(srcuri);
+                                        var tex = await downloadTexture(srcuri, token);
                                         if(tex != null) { doc.textures.Add(id, tex); }
                                     }
                                 }
@@ -100,7 +109,7 @@ namespace Orthoverse
                                 if(src!=""){
                                     var srcuri = ParseUtil.absoluteUri(doc.uri, src);
                                     if(srcuri != null) {
-                                        var data = await downloadData(srcuri);
+                                        var data = await downloadData(srcuri, token);
                                         if(data != null) { doc.assetItems.Add(id, data); }
                                     }
                                 }
@@ -117,17 +126,17 @@ namespace Orthoverse
                 doc.addScript(script);
             }
 
-            doc.init(parseRecurse(markup.Roots, doc), homl);
-
-            return doc;
+            token.ThrowIfCancellationRequested();
+            doc.init(parseRecurse(markup.Roots, doc, doc.transform), source);
         }
 
-        private EntityBase[] parseRecurse(IReadOnlyList<HomlElement> nodes, Document doc){
+        private EntityBase[] parseRecurse(IReadOnlyList<HomlElement> nodes, Document doc, Transform parent){
             List<EntityBase> entities = new List<EntityBase>();
             foreach(var node in nodes){
                 System.Type entityType;
                 if((entityType = EntityTemplate.getEntity(node.Name)) != null){
                     GameObject g = new GameObject();
+                    g.transform.SetParent(parent, false);
                     g.layer = DocumentManager.ElementLayer;
                     EntityBase entity;
                     entity = g.AddComponent(entityType) as EntityBase;
@@ -135,9 +144,8 @@ namespace Orthoverse
                     entity.ParseAttributes(node.Attributes);
                     entity.Construct(doc);
 
-                    var childs = parseRecurse(node.Children, doc);
+                    var childs = parseRecurse(node.Children, doc, g.transform);
                     foreach(EntityBase child in childs){
-                        child.gameObject.transform.SetParent(entity.gameObject.transform,false);
                         entity.addChild(child);
                     }
 
@@ -173,7 +181,7 @@ namespace Orthoverse
                     } else {
                         //Debug.Log(node.Name + " Not found. Do you register EntityFactory?");
                     }
-                    entities.AddRange(parseRecurse(node.Children, doc));
+                    entities.AddRange(parseRecurse(node.Children, doc, parent));
                 }
             }
             return entities.ToArray();

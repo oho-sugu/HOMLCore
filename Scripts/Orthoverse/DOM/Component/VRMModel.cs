@@ -1,4 +1,5 @@
-﻿using System.Collections;
+using Cysharp.Threading.Tasks;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -12,7 +13,6 @@ namespace Orthoverse.DOM.Component
     public class VRMModel : ComponentBase
     {
         private static string _name = "vrm-model";
-        private RuntimeGltfInstance instance;
 
         public override void initialize(){
             this.name = _name;
@@ -33,15 +33,22 @@ namespace Orthoverse.DOM.Component
             if(e.rootDocument.assetItems.ContainsKey(objid.Replace("#",""))){
                 byte[] data = e.rootDocument.assetItems[objid.Replace("#","")];
 
-                Load(e, data);
+                e.event_start += entity => Load(entity, data).Forget(Debug.LogException);
             }
         }
 
-        private async void Load(EntityBase e, byte[] data)
+        private async UniTask Load(EntityBase entity, byte[] data)
         {
-            this.instance = await VrmUtility.LoadBytesAsync("", data, new RuntimeOnlyAwaitCaller());
-            this.instance.transform.SetParent(e.gameObject.transform, false);
-            this.instance.ShowMeshes();
+            var lifetime = entity.destroyCancellationToken;
+            var instance = await VrmUtility.LoadBytesAsync("", data, new RuntimeOnlyAwaitCaller());
+            if (lifetime.IsCancellationRequested)
+            {
+                Object.Destroy(instance.gameObject);
+                return;
+            }
+
+            instance.transform.SetParent(entity.transform, false);
+            instance.ShowMeshes();
         }
     }
 }

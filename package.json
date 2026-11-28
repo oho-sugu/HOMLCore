@@ -2,7 +2,7 @@
   "name": "com.ohoooo.homlcore",
   "displayName": "HOML Core",
   "version": "0.2.0",
-  "unity": "2019.3",
+  "unity": "6000.3",
   "description": "HOML Core for Orthoverse. Include Parser, Renderer, Lua Scripting, etc.",
   "dependencies": {
   }
