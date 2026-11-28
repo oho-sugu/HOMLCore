@@ -154,6 +154,8 @@ namespace Orthoverse.DOM
         [MoonSharpHidden]
         public void addIDList(string id, EntityBase entity){
             EntityByID.Add(id,entity);
+            if (entity != null)
+                entity.DocumentId ??= id;
         }
 
         public EntityBase GetEntityByID(string id){

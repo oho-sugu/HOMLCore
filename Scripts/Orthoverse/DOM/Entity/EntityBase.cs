@@ -23,6 +23,7 @@ namespace Orthoverse.DOM.Entity
         protected List<EntityBase> children = new List<EntityBase>();
 
         public Document rootDocument;
+        internal string DocumentId { get; set; }
 
         public OnClick event_click;
         public OnOver event_over;

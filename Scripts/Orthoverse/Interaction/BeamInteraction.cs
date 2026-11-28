@@ -14,6 +14,9 @@ namespace Orthoverse.Interaction
         private readonly Dictionary<MonoBehaviour, int> hoverCounts = new Dictionary<MonoBehaviour, int>();
         private bool legacySelect;
 
+        /// <summary>Optional host policy for forwarding entity selections to JavaScript.</summary>
+        public Func<EntityBase, bool> AuthorizeJavaScriptClick { get; set; }
+
         /// <summary>Updates one host pointer from a ray and an optional selection on this sample.</summary>
         public void UpdatePointer(int pointerId, Ray ray, bool select = false, float maxDistance = DefaultMaxDistance)
         {
@@ -124,10 +127,16 @@ namespace Orthoverse.Interaction
                 document.OnOutHandler();
         }
 
-        private static void NotifySelect(MonoBehaviour target)
+        private void NotifySelect(MonoBehaviour target)
         {
             if (target is EntityBase entity)
+            {
                 entity.OnClickHandler();
+                if (entity != null && entity.isActiveAndEnabled && entity.rootDocument != null &&
+                    !string.IsNullOrEmpty(entity.DocumentId) && AuthorizeJavaScriptClick?.Invoke(entity) == true &&
+                    entity != null && entity.isActiveAndEnabled && entity.rootDocument != null)
+                    entity.rootDocument.TryQueueJavaScriptClick(entity.DocumentId);
+            }
             else if (target is Document document)
                 document.OnClickHandler();
         }

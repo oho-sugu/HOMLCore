@@ -8,6 +8,7 @@ using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using Orthoverse.DOM;
 using Orthoverse.DOM.Entity;
+using Orthoverse.Interaction;
 using TMPro;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -34,6 +35,16 @@ namespace Orthoverse.Tests
                 Assert.That(document.TryQueueJavaScriptClick("button"), Is.False);
                 Assert.That(runtime.TakeUpdate(), Does.Contain("onClick(({\"id\":\"button\"}).id)"));
                 Assert.That(runtime.TakeUpdate(), Does.Not.Contain("onClick"));
+                var beam = document.gameObject.AddComponent<BeamInteraction>();
+                var button = document.GetEntityByID("button");
+                var nativeClicks = 0;
+                button.event_click += () => nativeClicks++;
+                beam.SetPointerTarget(1, button, select: true);
+                Assert.That(runtime.TakeUpdate(), Does.Not.Contain("onClick"));
+                beam.AuthorizeJavaScriptClick = entity => entity == button;
+                beam.SetPointerTarget(1, button, select: true);
+                Assert.That(runtime.TakeUpdate(), Does.Contain("onClick"));
+                Assert.That(nativeClicks, Is.EqualTo(2));
                 document.SetScriptSchedule(true);
                 Assert.That(document.TryQueueJavaScriptClick("button"), Is.False);
             }
