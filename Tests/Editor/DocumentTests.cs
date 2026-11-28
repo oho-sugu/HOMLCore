@@ -61,6 +61,7 @@ namespace Orthoverse.Tests
                 advance.Invoke(scheduler, null);
                 Assert.That(dirty.GetValue(documents[0]), Is.False);
                 Assert.That(runtimes.TrueForAll(runtime => runtime.Ticks == 0), Is.True);
+                Assert.That(schedulerType.GetField("membershipChanged", documentFlags).GetValue(scheduler), Is.True);
                 DocumentManager.MaxScriptDocumentsPerFrame = activeBudget;
                 advance.Invoke(scheduler, null);
                 Assert.That(runtimes[0].Ticks + runtimes[1].Ticks + runtimes[2].Ticks, Is.EqualTo(1));

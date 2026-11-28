@@ -15,6 +15,7 @@ namespace Orthoverse.DOM
         private readonly HashSet<Document> documents = new HashSet<Document>();
         private readonly HashSet<Document> pendingBounds = new HashSet<Document>();
         private readonly List<Document> snapshot = new List<Document>();
+        private readonly List<Document> boundsSnapshot = new List<Document>();
         private bool membershipChanged;
         private int nextIndex;
         internal static int ScriptBudget { get; set; } = int.MaxValue;
@@ -55,8 +56,16 @@ namespace Orthoverse.DOM
         {
             if (current != this)
                 return false;
-            if (documents.Count != 0 && ScriptBudget == 0 && pendingBounds.Count == 0)
-                return true;
+            if (ScriptBudget == 0 && documents.Count != 0)
+            {
+                if (pendingBounds.Count != 0)
+                    RefreshPausedBounds();
+                if (documents.Count != 0)
+                    return true;
+
+                current = null;
+                return false;
+            }
 
             using var sample = UpdateMarker.Auto();
             var now = Time.unscaledTimeAsDouble;
@@ -127,6 +136,38 @@ namespace Orthoverse.DOM
 
             current = null;
             return false;
+        }
+
+        private void RefreshPausedBounds()
+        {
+            using var sample = UpdateMarker.Auto();
+            boundsSnapshot.AddRange(pendingBounds);
+            try
+            {
+                foreach (var document in boundsSnapshot)
+                {
+                    if (document == null)
+                    {
+                        Unregister(document);
+                        continue;
+                    }
+                    if (!pendingBounds.Contains(document))
+                        continue;
+
+                    try
+                    {
+                        document.RefreshScheduledBounds();
+                    }
+                    catch (Exception error)
+                    {
+                        Debug.LogException(error, document);
+                    }
+                }
+            }
+            finally
+            {
+                boundsSnapshot.Clear();
+            }
         }
     }
 }
