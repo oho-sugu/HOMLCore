@@ -61,8 +61,8 @@ namespace Orthoverse.DOM
 
             int remaining = ScriptBudget;
             var timeBudget = ScriptTimeBudget;
-            var started = timeBudget.HasValue ? Stopwatch.GetTimestamp() : 0;
             var budgetTicks = timeBudget.GetValueOrDefault().TotalSeconds * Stopwatch.Frequency;
+            long scriptTicks = 0;
             int index = nextIndex < snapshot.Count ? nextIndex : 0;
             for (int visited = 0; visited < snapshot.Count; visited++)
             {
@@ -80,10 +80,17 @@ namespace Orthoverse.DOM
 
                 try
                 {
-                    if (!document.RunScheduledWork(now, remaining > 0))
+                    document.RefreshScheduledBounds();
+                    if (remaining == 0)
                         continue;
 
-                    if (--remaining == 0 || (timeBudget.HasValue && Stopwatch.GetTimestamp() - started >= budgetTicks))
+                    var started = timeBudget.HasValue ? Stopwatch.GetTimestamp() : 0;
+                    if (!document.RunScheduledScripts(now))
+                        continue;
+
+                    if (timeBudget.HasValue)
+                        scriptTicks += Stopwatch.GetTimestamp() - started;
+                    if (--remaining == 0 || (timeBudget.HasValue && scriptTicks >= budgetTicks))
                     {
                         remaining = 0;
                         nextIndex = index;

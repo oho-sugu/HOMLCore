@@ -407,17 +407,24 @@ namespace Orthoverse.DOM
                 DocumentUpdateScheduler.Unregister(this);
         }
 
-        internal void TickScheduledWork(double now) => RunScheduledWork(now, true);
+        internal void TickScheduledWork(double now)
+        {
+            RefreshScheduledBounds();
+            RunScheduledScripts(now);
+        }
 
-        internal bool RunScheduledWork(double now, bool allowScripts)
+        internal void RefreshScheduledBounds()
         {
             if (boundsNeedRefresh)
             {
                 resetBoxCollider();
                 RefreshScheduledWork();
             }
+        }
 
-            if (!allowScripts || !HasScheduledScript || !isActiveAndEnabled || now < nextScriptUpdate)
+        internal bool RunScheduledScripts(double now)
+        {
+            if (!HasScheduledScript || !isActiveAndEnabled || now < nextScriptUpdate)
                 return false;
 
             nextScriptUpdate = now + EffectiveUpdateInterval;
