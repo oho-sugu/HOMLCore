@@ -10,7 +10,8 @@ namespace Orthoverse.DOM
         private static DocumentUpdateScheduler current;
 
         private readonly HashSet<Document> documents = new HashSet<Document>();
-        private readonly List<Document> frame = new List<Document>();
+        private readonly List<Document> snapshot = new List<Document>();
+        private bool membershipChanged;
 
         internal static void Register(Document document)
         {
@@ -20,10 +21,15 @@ namespace Orthoverse.DOM
                 PlayerLoopHelper.AddAction(PlayerLoopTiming.LastUpdate, scheduler);
                 current = scheduler;
             }
-            current.documents.Add(document);
+            if (current.documents.Add(document))
+                current.membershipChanged = true;
         }
 
-        internal static void Unregister(Document document) => current?.documents.Remove(document);
+        internal static void Unregister(Document document)
+        {
+            if (current != null && current.documents.Remove(document))
+                current.membershipChanged = true;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset() => current = null;
@@ -34,33 +40,32 @@ namespace Orthoverse.DOM
                 return false;
 
             var now = Time.unscaledTimeAsDouble;
-            frame.AddRange(documents);
-            try
+            if (membershipChanged)
             {
-                foreach (var document in frame)
-                {
-                    if (document == null)
-                    {
-                        documents.Remove(document);
-                        continue;
-                    }
-
-                    if (!documents.Contains(document))
-                        continue;
-
-                    try
-                    {
-                        document.TickScheduledWork(now);
-                    }
-                    catch (Exception error)
-                    {
-                        Debug.LogException(error, document);
-                    }
-                }
+                snapshot.Clear();
+                snapshot.AddRange(documents);
+                membershipChanged = false;
             }
-            finally
+
+            foreach (var document in snapshot)
             {
-                frame.Clear();
+                if (document == null)
+                {
+                    Unregister(document);
+                    continue;
+                }
+
+                if (membershipChanged && !documents.Contains(document))
+                    continue;
+
+                try
+                {
+                    document.TickScheduledWork(now);
+                }
+                catch (Exception error)
+                {
+                    Debug.LogException(error, document);
+                }
             }
 
             if (documents.Count != 0)
