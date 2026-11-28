@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
+using Unity.Profiling;
 
 namespace Orthoverse.DOM
 {
@@ -19,6 +20,7 @@ namespace Orthoverse.DOM
     /// <remarks>The host is responsible for providing a transport with the isolation its content requires.</remarks>
     public sealed class HomlJavaScriptWorkerRuntime : IHomlJavaScriptSceneRuntime, IHomlJavaScriptClickRuntime
     {
+        private static readonly ProfilerMarker DispatchMarker = new ProfilerMarker("HOML.JavaScript.Worker.Dispatch");
         private readonly IHomlJavaScriptWorkerTransport transport;
         private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         private HomlJavaScriptMessages messages;
@@ -81,6 +83,7 @@ namespace Orthoverse.DOM
                 return;
             started = true;
             var token = lifetime.Token;
+            using var sample = DispatchMarker.Auto();
             Receive(transport.Evaluate(command, click, completion, token), token).Forget();
         }
 
