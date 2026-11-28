@@ -100,6 +100,33 @@ final class WorkerHostTests: XCTestCase {
     }
 
     @MainActor
+    func testDocumentsMaintainIndependentScriptState() async throws {
+        let host = try await makeReadyHost()
+        defer { host.shutdown() }
+        let script = """
+            let updates = 0;
+            function update() { batch = String(++updates); }
+            """
+        for id in ["first", "second"] {
+            try await host.open(id: id, bootstrap: Self.bootstrap, scripts: [script], timeoutMilliseconds: 5_000)
+        }
+
+        let firstUpdate = try await host.evaluate(id: "first", command: ["type": "update"])
+        let firstNextUpdate = try await host.evaluate(id: "first", command: ["type": "update"])
+        let secondUpdate = try await host.evaluate(id: "second", command: ["type": "update"])
+        XCTAssertEqual(firstUpdate, "1")
+        XCTAssertEqual(firstNextUpdate, "2")
+        XCTAssertEqual(secondUpdate, "1")
+
+        try await host.close(id: "first")
+        let secondNextUpdate = try await host.evaluate(id: "second", command: ["type": "update"])
+        XCTAssertEqual(secondNextUpdate, "2")
+        try await host.open(id: "first", bootstrap: Self.bootstrap, scripts: [script], timeoutMilliseconds: 5_000)
+        let reopenedUpdate = try await host.evaluate(id: "first", command: ["type": "update"])
+        XCTAssertEqual(reopenedUpdate, "1")
+    }
+
+    @MainActor
     func testWorkerPolicyRejectsDataFetchAndImport() async throws {
         let host = try await makeReadyHost()
         let script = """
