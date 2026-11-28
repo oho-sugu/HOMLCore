@@ -2,48 +2,39 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-using AOT;
+using static Orthoverse.DOM.HomlJavaScriptMessages;
 
 namespace Orthoverse.DOM
 {
     /// <summary>Runs trusted scripts synchronously in a standalone iOS JavaScriptCore context.</summary>
     /// <remarks>Scripts share the Unity main thread and must return promptly. This adapter
     /// provides no CPU or memory isolation and should only receive trusted scripts.</remarks>
-    public sealed class IosJavaScriptCoreRuntime : IHomlJavaScriptRuntime
+    public sealed class IosJavaScriptCoreRuntime : IHomlJavaScriptApiRuntime
     {
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate int PositionCallback(IntPtr userData, IntPtr id, float x, float y, float z);
-
-        private static readonly PositionCallback Callback = SetPosition;
         private IntPtr context;
-        private GCHandle handle;
-        private HomlSetPosition setPosition;
-        private Exception callbackError;
-        private bool evaluating;
+        private HomlJavaScriptMessages messages;
         private bool disposed;
 
-        public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition)
+        public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition) =>
+            Start(scripts, setPosition, null);
+
+        public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition, HomlCallApi callApi)
         {
             if (disposed || context != IntPtr.Zero)
                 throw new InvalidOperationException("The JavaScript context cannot be started.");
 
-            this.setPosition = setPosition ?? throw new ArgumentNullException(nameof(setPosition));
-            handle = GCHandle.Alloc(this);
             try
             {
-                context = HomlJscCreate(Callback, GCHandle.ToIntPtr(handle));
+                messages = new HomlJavaScriptMessages(setPosition, callApi);
+                context = HomlJscCreate();
                 if (context == IntPtr.Zero)
                     throw new InvalidOperationException("Could not create a JavaScriptCore context.");
 
+                Evaluate(Bootstrap);
                 foreach (var script in scripts)
-                {
-                    if (disposed)
-                        break;
                     Evaluate(script);
-                }
 
-                if (!disposed)
-                    Evaluate("if (typeof start === 'function') start();");
+                messages.ApplyReply(Evaluate(RunStart, readReply: true));
             }
             catch
             {
@@ -54,76 +45,52 @@ namespace Orthoverse.DOM
 
         public void Tick()
         {
-            if (!disposed && context != IntPtr.Zero)
-                Evaluate("if (typeof update === 'function') update();");
+            if (disposed || context == IntPtr.Zero)
+                return;
+
+            var completion = messages.TakeCompletion();
+            if (completion != null)
+                Evaluate(completion);
+            else
+                messages.ApplyReply(Evaluate(RunUpdate, readReply: true));
         }
 
-        private void Evaluate(string source)
+        private string Evaluate(string source, bool readReply = false)
         {
-            if (evaluating)
-                throw new InvalidOperationException("The JavaScript context is already executing.");
-
-            evaluating = true;
-            try
-            {
-                var error = HomlJscEvaluate(context, source, source.Length);
-                if (callbackError != null)
-                    throw new InvalidOperationException("A HOML host function failed.", callbackError);
-                if (error != IntPtr.Zero)
-                    throw new InvalidOperationException(Marshal.PtrToStringUTF8(error));
-            }
-            finally
-            {
-                callbackError = null;
-                evaluating = false;
-                if (disposed)
-                    Release();
-            }
-        }
-
-        [MonoPInvokeCallback(typeof(PositionCallback))]
-        private static int SetPosition(IntPtr userData, IntPtr id, float x, float y, float z)
-        {
-            var runtime = (IosJavaScriptCoreRuntime)GCHandle.FromIntPtr(userData).Target;
-            if (runtime.disposed || runtime.callbackError != null)
-                return 0;
-
-            try
-            {
-                return runtime.setPosition(Marshal.PtrToStringUTF8(id), x, y, z) ? 1 : 0;
-            }
-            catch (Exception error)
-            {
-                runtime.callbackError = error;
-                return 0;
-            }
+            var error = HomlJscEvaluate(context, source, source.Length,
+                readReply ? MaxReplySize : 0, out var result);
+            if (error != IntPtr.Zero)
+                throw new InvalidOperationException(Marshal.PtrToStringUTF8(error));
+            return result == IntPtr.Zero ? null : Marshal.PtrToStringUTF8(result);
         }
 
         public void Dispose()
         {
+            if (disposed)
+                return;
+
             disposed = true;
-            if (!evaluating)
-                Release();
-        }
-
-        private void Release()
-        {
-            if (context != IntPtr.Zero)
+            try
             {
-                HomlJscDestroy(context);
-                context = IntPtr.Zero;
+                messages?.Dispose();
             }
-            if (handle.IsAllocated)
-                handle.Free();
-            setPosition = null;
+            finally
+            {
+                messages = null;
+                if (context != IntPtr.Zero)
+                {
+                    HomlJscDestroy(context);
+                    context = IntPtr.Zero;
+                }
+            }
         }
 
         [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
-        private static extern IntPtr HomlJscCreate(PositionCallback callback, IntPtr userData);
+        private static extern IntPtr HomlJscCreate();
 
         [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
-        private static extern IntPtr HomlJscEvaluate(
-            IntPtr context, [MarshalAs(UnmanagedType.LPWStr)] string source, int length);
+        private static extern IntPtr HomlJscEvaluate(IntPtr context,
+            [MarshalAs(UnmanagedType.LPWStr)] string source, int length, int resultLimit, out IntPtr result);
 
         [DllImport("__Internal", CallingConvention = CallingConvention.Cdecl)]
         private static extern void HomlJscDestroy(IntPtr context);

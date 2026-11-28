@@ -1,90 +1,58 @@
 #include <JavaScriptCore/JavaScriptCore.h>
-#include <cmath>
-#include <limits>
 #include <string>
-
-using PositionCallback = int (*)(void *, const char *, float, float, float);
 
 struct HomlContext {
     JSGlobalContextRef context;
-    PositionCallback callback;
-    void *userData;
-    std::string error;
+    std::string output;
 };
 
-static std::string CopyString(JSStringRef value) {
+static bool CopyValue(JSContextRef context, JSValueRef value, size_t limit, std::string &target) {
     if (!value)
-        return {};
-    std::string result(JSStringGetMaximumUTF8CStringSize(value), '\0');
-    size_t size = JSStringGetUTF8CString(value, &result[0], result.size());
-    result.resize(size > 0 ? size - 1 : 0);
-    return result;
-}
+        return false;
 
-static JSValueRef SetPosition(JSContextRef context, JSObjectRef function, JSObjectRef,
-                              size_t count, const JSValueRef arguments[], JSValueRef *) {
-    if (count != 4 || !JSValueIsString(context, arguments[0]))
-        return JSValueMakeBoolean(context, false);
+    auto text = JSValueToStringCopy(context, value, nullptr);
+    if (!text)
+        return false;
 
-    float position[3];
-    for (size_t i = 0; i < 3; ++i) {
-        if (!JSValueIsNumber(context, arguments[i + 1]))
-            return JSValueMakeBoolean(context, false);
-        auto value = JSValueToNumber(context, arguments[i + 1], nullptr);
-        if (!std::isfinite(value) || std::abs(value) > std::numeric_limits<float>::max())
-            return JSValueMakeBoolean(context, false);
-        position[i] = static_cast<float>(value);
+    bool copied = false;
+    if (JSStringGetLength(text) <= limit) {
+        target.resize(JSStringGetMaximumUTF8CStringSize(text));
+        auto size = JSStringGetUTF8CString(text, &target[0], target.size());
+        copied = size != 0 && size - 1 <= limit;
+        if (copied)
+            target.resize(size - 1);
     }
 
-    auto id = JSValueToStringCopy(context, arguments[0], nullptr);
-    auto name = CopyString(id);
-    if (id)
-        JSStringRelease(id);
-    if (name.empty() || name.find('\0') != std::string::npos)
-        return JSValueMakeBoolean(context, false);
-
-    auto state = static_cast<HomlContext *>(JSObjectGetPrivate(function));
-    return JSValueMakeBoolean(context,
-        state->callback(state->userData, name.c_str(), position[0], position[1], position[2]) != 0);
+    JSStringRelease(text);
+    return copied;
 }
 
-extern "C" HomlContext *HomlJscCreate(PositionCallback callback, void *userData) {
+extern "C" HomlContext *HomlJscCreate() {
     auto context = JSGlobalContextCreate(nullptr);
-    if (!context)
-        return nullptr;
-
-    auto state = new HomlContext{context, callback, userData, {}};
-    JSClassDefinition definition = kJSClassDefinitionEmpty;
-    definition.callAsFunction = SetPosition;
-    auto functionClass = JSClassCreate(&definition);
-    auto function = JSObjectMake(context, functionClass, state);
-    JSClassRelease(functionClass);
-
-    auto api = JSObjectMake(context, nullptr, nullptr);
-    auto method = JSStringCreateWithUTF8CString("setPosition");
-    auto property = JSStringCreateWithUTF8CString("homl");
-    auto flags = kJSPropertyAttributeReadOnly | kJSPropertyAttributeDontDelete;
-    JSObjectSetProperty(context, api, method, function, flags, nullptr);
-    JSObjectSetProperty(context, JSContextGetGlobalObject(context), property, api, flags, nullptr);
-    JSStringRelease(method);
-    JSStringRelease(property);
-    return state;
+    return context ? new HomlContext{context, {}} : nullptr;
 }
 
-extern "C" const char *HomlJscEvaluate(HomlContext *state, const JSChar *characters, int length) {
-    // C# passes UTF-16 code units with an explicit length, including embedded NULs.
+extern "C" const char *HomlJscEvaluate(HomlContext *state, const JSChar *characters,
+                                        int length, int resultLimit, const char **result) {
+    *result = nullptr;
     auto source = JSStringCreateWithCharacters(characters, length);
     JSValueRef exception = nullptr;
-    JSEvaluateScript(state->context, source, nullptr, nullptr, 1, &exception);
+    auto value = JSEvaluateScript(state->context, source, nullptr, nullptr, 1, &exception);
     JSStringRelease(source);
-    if (!exception)
-        return nullptr;
+    if (exception) {
+        if (!CopyValue(state->context, exception, 4096, state->output))
+            state->output = "JavaScriptCore returned an exception.";
+        return state->output.c_str();
+    }
 
-    auto message = JSValueToStringCopy(state->context, exception, nullptr);
-    state->error = message ? CopyString(message) : "JavaScriptCore returned an exception.";
-    if (message)
-        JSStringRelease(message);
-    return state->error.c_str();
+    if (resultLimit > 0) {
+        if (!value || !JSValueIsString(state->context, value) ||
+            !CopyValue(state->context, value, resultLimit, state->output))
+            return "JavaScriptCore returned an invalid or oversized command batch.";
+
+        *result = state->output.c_str();
+    }
+    return nullptr;
 }
 
 extern "C" void HomlJscDestroy(HomlContext *state) {

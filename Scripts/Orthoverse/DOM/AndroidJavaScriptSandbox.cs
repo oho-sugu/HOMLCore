@@ -62,7 +62,7 @@ namespace Orthoverse.DOM
 
             using var parameters = new AndroidJavaObject("androidx.javascriptengine.IsolateStartupParameters");
             parameters.Call("setMaxHeapSizeBytes", 16L * 1024 * 1024);
-            parameters.Call("setMaxEvaluationReturnSizeBytes", AndroidJavaScriptRuntime.MaxReplySize);
+            parameters.Call("setMaxEvaluationReturnSizeBytes", HomlJavaScriptMessages.MaxReplySize);
             return sandbox.Call<AndroidJavaObject>("createIsolate", parameters);
         }
 
