@@ -22,7 +22,7 @@ namespace Orthoverse.Tests
         public void HostClicksQueueOnceForKnownEntitiesAndRespectPause()
         {
             var document = Parser.getInstance().parse(new Uri("https://example.org/click.homl"),
-                @"<a-entity id=""panel""><a-entity id=""button""></a-entity></a-entity><script></script>")
+                @"<a-entity id=""panel"" visible=""false""><a-entity id=""button""></a-entity></a-entity><script></script>")
                 .GetAwaiter().GetResult();
             try
             {
@@ -31,6 +31,10 @@ namespace Orthoverse.Tests
                 document.gameObject.SetActive(true);
                 typeof(Document).GetMethod("TickScheduledWork", BindingFlags.Instance | BindingFlags.NonPublic)
                     .Invoke(document, new object[] { 0d });
+                var panel = document.GetEntityByID("panel").gameObject;
+                Assert.That(panel.activeSelf, Is.False);
+                Assert.That(document.TryQueueJavaScriptClick("button"), Is.False);
+                panel.SetActive(true);
                 Assert.That(document.TryQueueJavaScriptClick("unknown"), Is.False);
                 Assert.That(document.TryQueueJavaScriptClick("button"), Is.True);
                 Assert.That(document.TryQueueJavaScriptClick("button"), Is.False);
@@ -57,7 +61,6 @@ namespace Orthoverse.Tests
                 beam.SetPointerTarget(1, button, select: true);
                 Assert.That(runtime.TakeUpdate(), Does.Contain("onClick"));
                 Assert.That(nativeClicks, Is.EqualTo(5));
-                var panel = document.GetEntityByID("panel").gameObject;
                 panel.SetActive(false);
                 Assert.That(document.TryQueueJavaScriptClick("button"), Is.False);
                 panel.SetActive(true);

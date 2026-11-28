@@ -199,6 +199,8 @@ namespace Orthoverse
                     entity.initialize();
                     entity.ParseAttributes(node.Attributes);
                     entity.Construct(doc);
+                    if (string.Equals(node.GetAttribute("visible").Trim(), "false", StringComparison.OrdinalIgnoreCase))
+                        g.SetActive(false);
 
                     var childs = parseRecurse(node.Children, doc, g.transform);
                     foreach(EntityBase child in childs){
