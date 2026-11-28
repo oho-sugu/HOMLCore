@@ -17,6 +17,8 @@ The [page builder](ios-worker-prototype/build-page.mjs) emits a self-contained U
 
 Add [WorkerHost.swift](ios-worker-prototype/WorkerHost.swift) and the generated page to an iOS test target. Pass the bundled HTML to `WorkerHost` and wait for `isReady` before opening a document. The host sends source and commands as WebKit arguments and reports process loss through `launcherError`. The Swift host is a standalone device-test prototype and needs an Xcode build. [WebKit JavaScript arguments](https://developer.apple.com/documentation/webkit/wkwebview/callasyncjavascript(_:arguments:in:contentworld:))
 
+For the [native smoke test](ios-worker-prototype/WorkerHostTests.swift), generate the resource on macOS with `node Documentation~/ios-worker-prototype/build-page.mjs > homl-worker-launcher.html`. Add the HTML to the iOS test target's Copy Bundle Resources and add both Swift files to that target. Run the test in a host app on iOS 15 or later. The test covers ordered classic scripts, deadline expiry, a neighboring worker that remains usable, and reopening the expired document ID.
+
 1. Verify ordered scripts, authorized API response delivery, and click-to-model updates on an iOS device.
 2. Use a controlled endpoint and device-side observations to verify that document code cannot contact the network, prompt for permissions, or reach another document's data. Cover the network-capable APIs available in the target WebKit versions, including worker imports and connections.
 3. Run a long-running evaluation and a bounded memory-pressure test. Verify that Unity remains responsive, a neighboring document continues to work or recovers predictably, and the affected document can be disposed and reopened. Record termination and memory behavior on the supported devices.
