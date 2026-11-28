@@ -9,15 +9,19 @@ namespace Orthoverse.Samples
     /// <summary>Add this component to a scene object and build the scene for Android or iOS.</summary>
     /// <remarks>Android requires androidx.javascriptengine:javascriptengine:1.1.1 from Google Maven
     /// in the Unity library's Gradle dependencies. If R8 is enabled, keep androidx.javascriptengine.**
-    /// iOS uses JavaScriptCore for the trusted script embedded in this sample.</remarks>
+    /// iOS uses JavaScriptCore for the trusted script embedded in this sample.
+    /// Assign an unlit material asset to the DocumentManager's Flat Material Template
+    /// so its shader is included in the player build.</remarks>
     [RequireComponent(typeof(DocumentManager))]
     public sealed class MobileJavaScriptHost : MonoBehaviour
     {
+        private const float ExpectedPosition = 0.6f;
         private const string Markup = @"<a-scene>
             <a-box id=""indicator"" material=""shader: flat; color: #4CC3D9""></a-box>
+            <script>const readingOperation = 'sample.reading';</script>
             <script>
                 function start() {
-                    homl.callApi('sample.reading', 'desk').then(value =>
+                    homl.callApi(readingOperation, 'desk').then(value =>
                         homl.setPosition('indicator', Number(value), 0, 0));
                 }
             </script>
@@ -78,8 +82,18 @@ namespace Orthoverse.Samples
                         return UniTask.FromResult("0.6");
                     }
                 };
-                container.GetCurrent().AttachJavaScriptRuntime(pendingRuntime, id => id == "indicator", operations);
+                var document = container.GetCurrent();
+                document.AttachJavaScriptRuntime(pendingRuntime, id => id == "indicator", operations);
                 pendingRuntime = null;
+                var indicator = document.GetEntityByID("indicator").transform;
+                var deadline = Time.realtimeSinceStartupAsDouble + 10;
+                while (indicator.localPosition.x != ExpectedPosition)
+                {
+                    if (Time.realtimeSinceStartupAsDouble >= deadline)
+                        throw new TimeoutException("HOML sample API result did not reach the indicator.");
+                    await UniTask.Yield(PlayerLoopTiming.Update, lifetime);
+                }
+                Debug.Log("HOML sample API result applied to indicator.", this);
             }
             catch
             {
