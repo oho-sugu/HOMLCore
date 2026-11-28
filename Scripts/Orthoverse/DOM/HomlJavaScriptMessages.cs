@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
@@ -13,24 +14,38 @@ namespace Orthoverse.DOM
 
         internal const string Bootstrap = @"(() => {
     const stringify = JSON.stringify;
+    const join = Function.call.bind(Array.prototype.join);
+    const charCodeAt = Function.call.bind(String.prototype.charCodeAt);
     const finite = Number.isFinite;
     const RealPromise = Promise;
     const ApiError = Error;
     let requests = [];
+    let requestBytes = 0;
     let apiRequest = null;
     let pendingApi = null;
     let nextApiId = 0;
     const canQueue = id => typeof id === 'string' && id.length > 0 && id.length <= 128 &&
         requests.length < 32;
+    const queue = command => {
+        const json = stringify(command);
+        let bytes = 1;
+        for (let i = 0; i < json.length; i++) {
+            const code = charCodeAt(json, i);
+            bytes += code < 128 ? 1 : code < 2048 ? 2 : 3;
+        }
+        // Leave room for the envelope and a maximally escaped API request.
+        if (requestBytes + bytes > 9728) return false;
+        requests[requests.length] = json;
+        requestBytes += bytes;
+        return true;
+    };
     const setPosition = (id, x, y, z) => {
         if (!canQueue(id) || !finite(x) || !finite(y) || !finite(z)) return false;
-        requests[requests.length] = { id, operation: 'position', x, y, z };
-        return true;
+        return queue({ __proto__: null, id, operation: 'position', x, y, z });
     };
     const setVisible = (id, visible) => {
         if (!canQueue(id) || typeof visible !== 'boolean') return false;
-        requests[requests.length] = { id, operation: visible ? 'show' : 'hide' };
-        return true;
+        return queue({ __proto__: null, id, operation: visible ? 'show' : 'hide' });
     };
     const callApi = (name, payload = '') => new RealPromise((resolve, reject) => {
         if (pendingApi || typeof name !== 'string' || name.length === 0 || name.length > 64 ||
@@ -40,12 +55,14 @@ namespace Orthoverse.DOM
         }
         const id = ++nextApiId;
         pendingApi = { id, resolve, reject };
-        apiRequest = { id, name, payload };
+        apiRequest = stringify({ __proto__: null, id, name, payload });
     });
     Object.defineProperty(globalThis, 'homl', { value: Object.freeze({ setPosition, setVisible, callApi }) });
     Object.defineProperty(globalThis, '__homlDrain', { value: () => {
-        const payload = stringify({ requests, apiRequest });
+        const payload = '{""requests"":[' + join(requests, ',') + '],""apiRequest"":' +
+            apiRequest + '}';
         requests = [];
+        requestBytes = 0;
         apiRequest = null;
         return payload;
     }});
@@ -90,7 +107,7 @@ namespace Orthoverse.DOM
         {
             if (disposed || string.IsNullOrEmpty(payload))
                 return;
-            if (payload.Length > MaxReplySize)
+            if (payload.Length > MaxReplySize || Encoding.UTF8.GetByteCount(payload) > MaxReplySize)
                 throw new FormatException("JavaScript reply exceeds the document message limit.");
 
             var batch = JsonUtility.FromJson<CommandBatch>(payload);
