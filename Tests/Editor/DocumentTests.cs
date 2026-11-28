@@ -78,6 +78,42 @@ namespace Orthoverse.Tests
             }
         }
 
+        [Test]
+        public void JavaScriptApiAuthorizationIsReevaluatedForEachCall()
+        {
+            var document = Parser.getInstance().parse(new Uri("https://example.org/api.homl"),
+                "<script>function start() {}</script>").GetAwaiter().GetResult();
+            try
+            {
+                var runtime = new SceneRuntime();
+                var allowed = true;
+                var calls = 0;
+                var operations = new Dictionary<string, HomlApiOperation>
+                {
+                    ["read"] = (_, _) => UniTask.FromResult((++calls).ToString())
+                };
+                document.AttachJavaScriptRuntime(runtime, operations: operations,
+                    authorizeApiOperation: name => allowed && name == "read");
+                document.gameObject.SetActive(true);
+                typeof(Document).GetMethod("TickScheduledWork", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .Invoke(document, new object[] { 0d });
+
+                const string batch = @"{""requests"":[],""apiRequest"":{""id"":1,""name"":""read"",""payload"":""""}}";
+                runtime.Receive(batch);
+                runtime.Tick();
+                Assert.That(runtime.Completion, Does.Contain("\"ok\":true"));
+                allowed = false;
+                runtime.Receive(batch);
+                runtime.Tick();
+                Assert.That(runtime.Completion, Does.Contain("\"ok\":false"));
+                Assert.That(calls, Is.EqualTo(1));
+            }
+            finally
+            {
+                document.Dispose();
+            }
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void JavaScriptApiResponseRespectsDocumentLifetime(bool disposeWhilePending)

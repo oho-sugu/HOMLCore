@@ -27,6 +27,7 @@ namespace Orthoverse.DOM
         private Func<string, bool> allowPositionChange;
         private Func<string, bool> allowVisibilityChange;
         private Dictionary<string, HomlApiOperation> apiOperations;
+        private Func<string, bool> allowApiOperation;
         private bool javaScriptStarted;
         private bool boundsNeedRefresh;
         private bool disposed;
@@ -171,12 +172,15 @@ namespace Orthoverse.DOM
         public bool HasJavaScript => javaScriptSource.Count > 0;
 
         /// <summary>Transfers ownership of a fresh runtime to this document.</summary>
-        /// <remarks>Each scene change requires authorization from its corresponding policy.</remarks>
+        /// <remarks>Each scene change requires authorization from its corresponding policy.
+        /// API calls require registration and are checked against the optional API policy on dispatch.
+        /// Changing that policy affects subsequent calls.</remarks>
         [MoonSharpHidden]
         public void AttachJavaScriptRuntime(IHomlJavaScriptRuntime runtime,
             Func<string, bool> authorizePosition = null,
             IReadOnlyDictionary<string, HomlApiOperation> operations = null,
-            Func<string, bool> authorizeVisibility = null)
+            Func<string, bool> authorizeVisibility = null,
+            Func<string, bool> authorizeApiOperation = null)
         {
             if (runtime == null)
                 throw new ArgumentNullException(nameof(runtime));
@@ -195,6 +199,7 @@ namespace Orthoverse.DOM
             javaScriptRuntime = runtime;
             allowPositionChange = authorizePosition;
             allowVisibilityChange = authorizeVisibility;
+            allowApiOperation = authorizeApiOperation;
             RefreshScheduledWork();
         }
 
@@ -257,9 +262,12 @@ namespace Orthoverse.DOM
             token.ThrowIfCancellationRequested();
             if (javaScriptRuntime != runtime || ScriptsArePaused || !isActiveAndEnabled ||
                 string.IsNullOrEmpty(name) || apiOperations == null ||
-                !apiOperations.TryGetValue(name, out var operation) || operation == null)
+                !apiOperations.TryGetValue(name, out var operation) || operation == null ||
+                allowApiOperation?.Invoke(name) == false ||
+                javaScriptRuntime != runtime || ScriptsArePaused || !isActiveAndEnabled)
                 throw new UnauthorizedAccessException("The host has not authorized this operation.");
 
+            token.ThrowIfCancellationRequested();
             return operation(payload, token);
         }
 
@@ -285,6 +293,7 @@ namespace Orthoverse.DOM
             allowPositionChange = null;
             allowVisibilityChange = null;
             apiOperations = null;
+            allowApiOperation = null;
             javaScriptStarted = false;
             try
             {
