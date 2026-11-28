@@ -11,6 +11,40 @@ namespace Orthoverse.Tests
     public sealed class DocumentPlacementTests
     {
         [Test]
+        public void ProximityRefreshUsesPendingModelBounds()
+        {
+            var root = new GameObject("Host");
+            var viewer = new GameObject("Viewer");
+            try
+            {
+                viewer.transform.position = Vector3.right * 20;
+                var manager = root.AddComponent<DocumentManager>();
+                manager.ResolvePlacement = (_, _, _, _) => new Pose(Vector3.zero, Quaternion.identity);
+                var proximity = root.AddComponent<DocumentProximityController>();
+                proximity.Configure(viewer.transform);
+                var document = manager.OpenMarkupAsync("<a-scene></a-scene>",
+                    new Uri("https://example.org/world.homl")).GetAwaiter().GetResult().GetCurrent();
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var paused = typeof(Document).GetProperty("IsProximityPaused", flags);
+                Assert.That(paused.GetValue(document), Is.True);
+
+                var model = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                model.transform.SetParent(document.transform, false);
+                model.transform.localPosition = viewer.transform.position;
+                typeof(Document).GetMethod("InvalidateBounds", flags).Invoke(document, null);
+                proximity.RefreshNow();
+
+                Assert.That(document.bounds.center, Is.EqualTo(viewer.transform.position));
+                Assert.That(paused.GetValue(document), Is.False);
+            }
+            finally
+            {
+                Object.DestroyImmediate(viewer);
+                Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
         public void ProximityUsesWorldBoundsOfRotatedAndScaledContent()
         {
             var root = new GameObject("Host");

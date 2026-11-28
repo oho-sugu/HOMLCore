@@ -99,6 +99,7 @@ namespace Orthoverse
 
         private void ApplyPolicy(Document document, Vector3 viewerPosition)
         {
+            document.RefreshScheduledBounds();
             var distanceSquared = DistanceSquaredToBounds(document, viewerPosition);
             var pauseThreshold = document.IsProximityPaused ? wakeDistanceSquared : sleepDistanceSquared;
             document.SetProximityScriptSchedule(
