@@ -59,6 +59,7 @@ namespace Orthoverse.DOM
     });
     Object.defineProperty(globalThis, 'homl', { value: Object.freeze({ setPosition, setVisible, callApi }) });
     Object.defineProperty(globalThis, '__homlDrain', { value: () => {
+        if (requests.length === 0 && apiRequest === null) return '';
         const payload = '{""requests"":[' + join(requests, ',') + '],""apiRequest"":' +
             apiRequest + '}';
         requests = [];
