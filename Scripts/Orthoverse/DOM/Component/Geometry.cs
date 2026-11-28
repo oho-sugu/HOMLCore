@@ -64,6 +64,9 @@ namespace Orthoverse.DOM.Component
                 case "ring":
                     ringGen(ref mesh, e.gameObject);
                     break;
+                case "octahedron":
+                    GenerateOctahedron(e.gameObject);
+                    break;
                 case "triangle":
                     triangleGen(ref mesh, e.gameObject);
                     break;
@@ -260,6 +263,23 @@ namespace Orthoverse.DOM.Component
             bc.isTrigger = true;
             bc.enabled = false;
         }
+        private void GenerateOctahedron(GameObject go)
+        {
+            var radius = attrDic.TryGetValue("radius", out var value) ? ParseUtil.ParseNumber(value) : 1f;
+            if (radius <= 0 || radius > float.MaxValue / 2)
+                throw new System.FormatException("Octahedron radius must be positive with a finite diameter.");
+
+            var detail = attrDic.TryGetValue("detail", out value) ? ParseUtil.ParseNumber(value) : 0f;
+            // Bound each document's geometry allocation and keep indices within 16 bits.
+            var segments = Mathf.FloorToInt(Mathf.Clamp(detail, 0, 31)) + 1;
+            OctahedronGeometry.Build(mesh, radius, segments);
+
+            var collider = go.AddComponent<BoxCollider>();
+            collider.size = mesh.bounds.size;
+            collider.isTrigger = true;
+            collider.enabled = false;
+        }
+
         private void triangleGen(ref UnityEngine.Mesh mesh, GameObject go){
             string value;
             Vector3 a = attrDic.TryGetValue("vertexA", out value) ? ParseUtil.parseVec3(value) : new Vector3(0f,0.5f,0f);
