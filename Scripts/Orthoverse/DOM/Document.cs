@@ -45,6 +45,7 @@ namespace Orthoverse.DOM
 
         public Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>();
         public Dictionary<string, byte[]> assetItems = new Dictionary<string, byte[]>();
+        internal Dictionary<string, Uri> AssetSourceUris { get; } = new Dictionary<string, Uri>();
 
         public DocumentManager dm;
 
@@ -307,6 +308,7 @@ namespace Orthoverse.DOM
 
             textures.Clear();
             assetItems.Clear();
+            AssetSourceUris.Clear();
         }
 
         [MoonSharpHidden]

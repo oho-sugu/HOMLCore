@@ -3,7 +3,6 @@ using Cysharp.Threading.Tasks;
 using Orthoverse.DOM.Entity;
 using UniGLTF;
 using UnityEngine;
-using UnityEngine.Networking;
 using VRMShaders;
 
 namespace Orthoverse.DOM.Component
@@ -43,6 +42,7 @@ namespace Orthoverse.DOM.Component
             var document = entity.rootDocument;
             byte[] bytes;
             string modelName;
+            Uri modelUri;
 
             source = UnwrapSource(source);
             if (source.StartsWith("#", StringComparison.Ordinal))
@@ -50,22 +50,16 @@ namespace Orthoverse.DOM.Component
                 modelName = source.Substring(1);
                 if (!document.assetItems.TryGetValue(modelName, out bytes))
                     throw new InvalidOperationException($"glTF asset '{modelName}' was not loaded.");
+                document.AssetSourceUris.TryGetValue(modelName, out modelUri);
             }
             else
             {
-                var uri = ResolveModelUri(document.uri, source);
-                using var request = UnityWebRequest.Get(uri);
-                request.timeout = 30;
-                await request.SendWebRequest().WithCancellation(token);
-                bytes = request.downloadHandler.data;
-                modelName = uri.AbsolutePath;
+                modelUri = ResolveModelUri(document.uri, source);
+                bytes = await GltfAssetLoader.Download(modelUri, token);
+                modelName = modelUri.AbsolutePath;
             }
 
-            token.ThrowIfCancellationRequested();
-            if (bytes.Length < 4 || bytes[0] != 'g' || bytes[1] != 'l' || bytes[2] != 'T' || bytes[3] != 'F')
-                throw new FormatException("This glTF loader requires a binary GLB model.");
-
-            using var data = new GlbBinaryParser(bytes, modelName).Parse();
+            using var data = await GltfAssetLoader.Parse(bytes, modelName, modelUri, token);
             using var loader = new ImporterContext(data);
             var instance = await loader.LoadAsync(new RuntimeOnlyAwaitCaller());
             if (token.IsCancellationRequested)

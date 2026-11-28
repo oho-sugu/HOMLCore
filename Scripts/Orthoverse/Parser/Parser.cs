@@ -110,7 +110,11 @@ namespace Orthoverse
                                     var srcuri = ParseUtil.absoluteUri(doc.uri, src);
                                     if(srcuri != null) {
                                         var data = await downloadData(srcuri, token);
-                                        if(data != null) { doc.assetItems.Add(id, data); }
+                                        if (data != null)
+                                        {
+                                            doc.assetItems.Add(id, data);
+                                            doc.AssetSourceUris.Add(id, srcuri);
+                                        }
                                     }
                                 }
                             } else {
