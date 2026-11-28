@@ -1,0 +1,18 @@
+# iOS JavaScript execution isolation
+
+Prototype a dedicated Web Worker per active HOML document in an app-controlled `WKWebView`. Keep the launcher page under host control and use WebKit's nonpersistent website data store. The worker is the proposed boundary for document code. WebKit runs web content in a separate process and notifies the host if that process terminates. Worker termination provides a mechanism to test for interrupting a single document without restarting Unity. [WebKit process termination](https://developer.apple.com/documentation/webkit/wknavigationdelegate/webviewwebcontentprocessdidterminate(_:)) [WebKit data stores](https://developer.apple.com/documentation/webkit/wkwebsitedatastore) [HTML worker lifecycle](https://html.spec.whatwg.org/multipage/workers.html#terminate-a-worker)
+
+## Prototype requirements
+
+- Use app-owned launcher content and an explicit resource policy. Load document scripts through the existing host resource provider and pass their source as data. Preserve classic script order and the existing `start`, `update`, and `onClick` callbacks.
+- Apply a restrictive Content Security Policy to the worker and reject external navigation and new windows in the host. Keep permissions, credentials, network operations, and sensor access in Unity. Treat every worker message as untrusted and reuse the existing operation policies, command limits, and delivery checks.
+- Allow one evaluation in flight per document, with a host-monitored deadline. Test terminating the worker from the launcher after a timeout, dropping replies from the retired worker, and starting a fresh worker only when the host requests it. Verify recovery after WebKit process termination separately. [WebKit loading controls](https://developer.apple.com/documentation/webkit/wkwebview#Managing-the-loading-process)
+- Create workers on demand and measure the cost of concurrent documents before choosing how many can remain live. Verify that pausing scheduled callbacks does not let background work continue beyond the host's intended budget.
+
+## Acceptance on iOS
+
+1. Verify ordered scripts, authorized API response delivery, and click-to-model updates on an iOS device.
+2. Use a controlled endpoint and device-side observations to verify that document code cannot contact the network, prompt for permissions, or reach another document's data. Cover the network-capable APIs available in the target WebKit versions, including worker imports and connections.
+3. Run a long-running evaluation and a bounded memory-pressure test. Verify that Unity remains responsive, a neighboring document continues to work or recovers predictably, and the affected document can be disposed and reopened. Record termination and memory behavior on the supported devices.
+
+The existing JavaScriptCore adapter is available through `CreateForTrustedScripts()`. Enable an untrusted-content mode only after the device checks above pass.
