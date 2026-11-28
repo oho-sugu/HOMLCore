@@ -5,6 +5,12 @@ using Cysharp.Threading.Tasks;
 
 namespace Orthoverse.DOM
 {
+    /// <summary>Receives host-selected entity clicks for delivery on a scheduled script tick.</summary>
+    public interface IHomlJavaScriptClickRuntime
+    {
+        bool TryQueueClick(string entityId);
+    }
+
     /// <summary>A host-provided JavaScript context owned by one HOML document.</summary>
     /// <remarks>Called on the Unity main thread. Implementations should return promptly
     /// and marshal asynchronous results back to that thread before calling host functions.</remarks>

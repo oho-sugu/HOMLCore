@@ -176,6 +176,12 @@ namespace Orthoverse.DOM
 
         public bool HasJavaScript => javaScriptSource.Count > 0;
 
+        /// <summary>Queues a host-selected click for the document script's onClick(entityId) callback.</summary>
+        [MoonSharpHidden]
+        public bool TryQueueJavaScriptClick(string entityId) =>
+            CanRunScripts && !string.IsNullOrEmpty(entityId) && GetEntityByID(entityId) != null &&
+            javaScriptRuntime is IHomlJavaScriptClickRuntime runtime && runtime.TryQueueClick(entityId);
+
         /// <summary>Transfers ownership of a fresh runtime to this document.</summary>
         /// <remarks>Each scene change requires authorization from its corresponding policy.
         /// API calls require registration and are checked against the optional API policy on dispatch.

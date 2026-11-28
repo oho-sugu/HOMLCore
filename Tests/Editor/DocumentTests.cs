@@ -18,6 +18,32 @@ namespace Orthoverse.Tests
     public sealed class DocumentTests
     {
         [Test]
+        public void HostClicksQueueOnceForKnownEntitiesAndRespectPause()
+        {
+            var document = Parser.getInstance().parse(new Uri("https://example.org/click.homl"),
+                @"<a-entity id=""button""></a-entity><script></script>").GetAwaiter().GetResult();
+            try
+            {
+                var runtime = new SceneRuntime();
+                document.AttachJavaScriptRuntime(runtime);
+                document.gameObject.SetActive(true);
+                typeof(Document).GetMethod("TickScheduledWork", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .Invoke(document, new object[] { 0d });
+                Assert.That(document.TryQueueJavaScriptClick("unknown"), Is.False);
+                Assert.That(document.TryQueueJavaScriptClick("button"), Is.True);
+                Assert.That(document.TryQueueJavaScriptClick("button"), Is.False);
+                Assert.That(runtime.TakeUpdate(), Does.Contain("onClick(({\"id\":\"button\"}).id)"));
+                Assert.That(runtime.TakeUpdate(), Does.Not.Contain("onClick"));
+                document.SetScriptSchedule(true);
+                Assert.That(document.TryQueueJavaScriptClick("button"), Is.False);
+            }
+            finally
+            {
+                document.Dispose();
+            }
+        }
+
+        [Test]
         public void SchedulerBudgets128SimultaneousDocuments()
         {
             const int count = 128;
@@ -400,7 +426,7 @@ namespace Orthoverse.Tests
             }
         }
 
-        private sealed class SceneRuntime : IHomlJavaScriptSceneRuntime
+        private sealed class SceneRuntime : IHomlJavaScriptSceneRuntime, IHomlJavaScriptClickRuntime
         {
             private const BindingFlags BridgeMethods = BindingFlags.Instance | BindingFlags.NonPublic;
             private static readonly Type BridgeType = typeof(Document).Assembly.GetType("Orthoverse.DOM.HomlJavaScriptMessages");
@@ -428,6 +454,12 @@ namespace Orthoverse.Tests
 
             internal void Receive(string payload) =>
                 BridgeType.GetMethod("ApplyReply", BridgeMethods).Invoke(bridge, new object[] { payload });
+
+            public bool TryQueueClick(string entityId) =>
+                (bool)BridgeType.GetMethod("TryQueueClick", BridgeMethods).Invoke(bridge, new object[] { entityId });
+
+            internal string TakeUpdate() =>
+                (string)BridgeType.GetMethod("TakeUpdate", BridgeMethods).Invoke(bridge, null);
 
             public void Tick()
             {

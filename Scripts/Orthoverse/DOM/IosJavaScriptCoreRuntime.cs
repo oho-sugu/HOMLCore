@@ -9,7 +9,7 @@ namespace Orthoverse.DOM
     /// <summary>Runs trusted scripts synchronously in a standalone iOS JavaScriptCore context.</summary>
     /// <remarks>Scripts share the Unity main thread and must return promptly. This adapter
     /// provides no CPU or memory isolation and should only receive trusted scripts.</remarks>
-    public sealed class IosJavaScriptCoreRuntime : IHomlJavaScriptSceneRuntime
+    public sealed class IosJavaScriptCoreRuntime : IHomlJavaScriptSceneRuntime, IHomlJavaScriptClickRuntime
     {
         private IntPtr context;
         private HomlJavaScriptMessages messages;
@@ -54,6 +54,8 @@ namespace Orthoverse.DOM
             }
         }
 
+        public bool TryQueueClick(string entityId) => messages?.TryQueueClick(entityId) == true;
+
         public void Tick()
         {
             if (disposed || context == IntPtr.Zero)
@@ -65,7 +67,7 @@ namespace Orthoverse.DOM
             if (completion != null)
                 Evaluate(completion);
             else
-                messages.ApplyReply(Evaluate(RunUpdate, readReply: true));
+                messages.ApplyReply(Evaluate(messages.TakeUpdate(), readReply: true));
         }
 
         private string Evaluate(string source, bool readReply = false)

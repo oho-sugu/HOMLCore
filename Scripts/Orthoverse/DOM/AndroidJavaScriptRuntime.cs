@@ -8,7 +8,7 @@ using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace Orthoverse.DOM
 {
-    internal sealed class AndroidJavaScriptRuntime : IHomlJavaScriptSceneRuntime
+    internal sealed class AndroidJavaScriptRuntime : IHomlJavaScriptSceneRuntime, IHomlJavaScriptClickRuntime
     {
         private readonly AndroidJavaScriptSandbox sandbox;
         private IReadOnlyList<string> startup;
@@ -42,6 +42,8 @@ namespace Orthoverse.DOM
             startup = scripts;
         }
 
+        public bool TryQueueClick(string entityId) => messages?.TryQueueClick(entityId) == true;
+
         public void Tick()
         {
             if (disposed)
@@ -63,7 +65,7 @@ namespace Orthoverse.DOM
             if (completion != null)
                 Evaluate(completion, false).Forget();
             else if (startup == null)
-                Evaluate(RunUpdate, true).Forget();
+                Evaluate(messages.TakeUpdate(), true).Forget();
             else if (nextScript < 0)
             {
                 nextScript = 0;

@@ -86,6 +86,7 @@ namespace Orthoverse.DOM
         private readonly HomlCallApi callApi;
         private readonly Func<string, bool> authorizeApiDelivery;
         private ApiReply apiReply;
+        private string clickTarget;
         private bool apiPending;
         private bool disposed;
 
@@ -96,6 +97,30 @@ namespace Orthoverse.DOM
             this.setVisible = setVisible;
             this.callApi = callApi;
             this.authorizeApiDelivery = authorizeApiDelivery;
+        }
+
+        internal bool TryQueueClick(string entityId)
+        {
+            if (disposed || clickTarget != null || string.IsNullOrEmpty(entityId) || entityId.Length > MaxIdLength)
+                return false;
+            clickTarget = entityId;
+            return true;
+        }
+
+        internal string TakeUpdate()
+        {
+            if (clickTarget == null)
+                return RunUpdate;
+
+            var click = JsonUtility.ToJson(new ClickEvent { id = clickTarget });
+            clickTarget = null;
+            return "if (typeof onClick === 'function') onClick((" + click + ").id);\n" + RunUpdate;
+        }
+
+        [Serializable]
+        private sealed class ClickEvent
+        {
+            public string id;
         }
 
         internal string TakeCompletion()
@@ -197,6 +222,7 @@ namespace Orthoverse.DOM
                 return;
 
             disposed = true;
+            clickTarget = null;
             apiReply = null;
             try
             {
