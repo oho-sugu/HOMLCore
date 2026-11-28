@@ -22,7 +22,8 @@ namespace Orthoverse.Tests
         public void HostClicksQueueOnceForKnownEntitiesAndRespectPause()
         {
             var document = Parser.getInstance().parse(new Uri("https://example.org/click.homl"),
-                @"<a-entity id=""button""></a-entity><script></script>").GetAwaiter().GetResult();
+                @"<a-entity id=""panel""><a-entity id=""button""></a-entity></a-entity><script></script>")
+                .GetAwaiter().GetResult();
             try
             {
                 var runtime = new SceneRuntime();
@@ -45,6 +46,12 @@ namespace Orthoverse.Tests
                 beam.SetPointerTarget(1, button, select: true);
                 Assert.That(runtime.TakeUpdate(), Does.Contain("onClick"));
                 Assert.That(nativeClicks, Is.EqualTo(2));
+                var panel = document.GetEntityByID("panel").gameObject;
+                panel.SetActive(false);
+                Assert.That(document.TryQueueJavaScriptClick("button"), Is.False);
+                panel.SetActive(true);
+                Assert.That(document.TryQueueJavaScriptClick("button"), Is.True);
+                runtime.TakeUpdate();
                 document.SetScriptSchedule(true);
                 Assert.That(document.TryQueueJavaScriptClick("button"), Is.False);
             }
