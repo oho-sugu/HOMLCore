@@ -51,7 +51,7 @@ namespace Orthoverse.DOM
         internal Dictionary<string, Uri> AssetSourceUris { get; } = new Dictionary<string, Uri>();
         private List<UnityEngine.Object> ownedRenderAssets;
         internal HomlResourceAccess Resources { get; set; }
-        internal Dictionary<Uri, Texture2D> InlineTextures { get; } = new Dictionary<Uri, Texture2D>();
+        internal Dictionary<Uri, Texture2D> TexturesByUri { get; } = new Dictionary<Uri, Texture2D>();
         internal UnityEngine.Material StandardMaterialTemplate { get; set; }
         internal UnityEngine.Material FlatMaterialTemplate { get; set; }
 
@@ -398,13 +398,16 @@ namespace Orthoverse.DOM
                 ownedRenderAssets.Clear();
             }
 
-            foreach (var texture in textures.Values)
-                DestroyOwnedObject(texture);
-            foreach (var texture in InlineTextures.Values)
-                DestroyOwnedObject(texture);
+            if (textures.Count != 0 || TexturesByUri.Count != 0)
+            {
+                var distinctTextures = new HashSet<Texture2D>(TexturesByUri.Values);
+                distinctTextures.UnionWith(textures.Values);
+                foreach (var texture in distinctTextures)
+                    DestroyOwnedObject(texture);
+            }
 
             textures.Clear();
-            InlineTextures.Clear();
+            TexturesByUri.Clear();
             assetItems.Clear();
             AssetSourceUris.Clear();
         }

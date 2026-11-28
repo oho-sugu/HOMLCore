@@ -26,11 +26,16 @@ namespace Orthoverse
             EntityFactory.init();
         }
 
-        private async UniTask<Texture2D> downloadTexture(HomlResourceAccess resources, Uri uri, CancellationToken token)
+        private static async UniTask<Texture2D> LoadTexture(Document document, Uri uri, CancellationToken token)
         {
+            if (document.TexturesByUri.TryGetValue(uri, out var existing))
+                return existing;
+
             try
             {
-                return await resources.ReadTexture(uri, token);
+                var texture = await document.Resources.ReadTexture(uri, token);
+                document.TexturesByUri.Add(uri, texture);
+                return texture;
             }
             catch (UnityWebRequestException error)
             {
@@ -111,7 +116,7 @@ namespace Orthoverse
                                 if(src!=""){
                                     var srcuri = ParseUtil.absoluteUri(doc.uri, src);
                                     if(srcuri != null) {
-                                        var tex = await downloadTexture(doc.Resources, srcuri, token);
+                                        var tex = await LoadTexture(doc, srcuri, token);
                                         if(tex != null) { doc.textures.Add(id, tex); }
                                     }
                                 }
@@ -147,12 +152,8 @@ namespace Orthoverse
             }
             foreach (var imageSource in markup.ImageSources)
             {
-                if (!Uri.TryCreate(doc.uri, imageSource, out var uri) || doc.InlineTextures.ContainsKey(uri))
-                    continue;
-
-                var texture = await downloadTexture(doc.Resources, uri, token);
-                if (texture != null)
-                    doc.InlineTextures.Add(uri, texture);
+                if (Uri.TryCreate(doc.uri, imageSource, out var uri))
+                    await LoadTexture(doc, uri, token);
             }
 
             foreach (var script in markup.LuaScripts){

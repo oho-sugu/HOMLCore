@@ -183,7 +183,7 @@ namespace Orthoverse.Tests
         }
 
         [Test]
-        public void ImagePrimitivesUseAssetReferencesAndShareIdenticalInlineTextures()
+        public void ImagePrimitivesShareTexturesAcrossAssetAliasesAndInlineUrls()
         {
             var host = new GameObject("Image primitive test");
             var source = new Texture2D(1, 1);
@@ -201,7 +201,8 @@ namespace Orthoverse.Tests
                     requests.Add(address);
                     return UniTask.FromResult(imageBytes);
                 };
-                const string markup = @"<a-assets><img id=""logo"" src=""logo.png""></a-assets>
+                const string markup = @"<a-assets><img id=""logo"" src=""images/panel.png"">
+                        <img id=""logo-alias"" src=""./images/panel.png""></a-assets>
                     <a-image id=""logo-panel"" src=""#logo""></a-image>
                     <a-image id=""panel"" width=""3"" height=""2"" src=""images/panel.png""></a-image>
                     <a-curvedimage id=""copy"" radius=""3"" height=""2"" theta-start=""90"" theta-length=""90""
@@ -226,7 +227,9 @@ namespace Orthoverse.Tests
                 Assert.That(curvedMesh.uv[15], Is.EqualTo(curvedMesh.uv[0]));
                 Assert.That(copy.GetComponent<MeshRenderer>().sharedMaterial.mainTexture, Is.SameAs(panelMaterial.mainTexture));
                 Assert.That(logo.GetComponent<MeshRenderer>().sharedMaterial.mainTexture, Is.SameAs(document.textures["logo"]));
-                Assert.That(requests, Is.EqualTo(new[] { new Uri(uri, "logo.png"), new Uri(uri, "images/panel.png") }));
+                Assert.That(document.textures["logo"], Is.SameAs(panelMaterial.mainTexture));
+                Assert.That(document.textures["logo-alias"], Is.SameAs(panelMaterial.mainTexture));
+                Assert.That(requests, Is.EqualTo(new[] { new Uri(uri, "images/panel.png") }));
                 var inlineTexture = panelMaterial.mainTexture;
                 document.Dispose();
                 Assert.That(inlineTexture == null, Is.True);

@@ -36,7 +36,7 @@ namespace Orthoverse.DOM.Component
                 if (!document.textures.TryGetValue(source.TrimStart('#'), out texture) &&
                     !source.StartsWith("#", StringComparison.Ordinal) &&
                     Uri.TryCreate(document.uri, source, out var uri))
-                    document.InlineTextures.TryGetValue(uri, out texture);
+                    document.TexturesByUri.TryGetValue(uri, out texture);
             }
 
             var flat = shaderName == "flat";
