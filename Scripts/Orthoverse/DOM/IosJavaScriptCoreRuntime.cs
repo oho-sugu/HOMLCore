@@ -67,7 +67,11 @@ namespace Orthoverse.DOM
             if (completion != null)
                 Evaluate(completion);
             else
-                messages.ApplyReply(Evaluate(messages.TakeUpdate(), readReply: true));
+            {
+                var update = messages.TakeUpdate();
+                if (!disposed)
+                    messages.ApplyReply(Evaluate(update, readReply: true));
+            }
         }
 
         private string Evaluate(string source, bool readReply = false)

@@ -45,7 +45,10 @@ namespace Orthoverse.Tests
                 beam.AuthorizeJavaScriptClick = entity => entity == button;
                 beam.SetPointerTarget(1, button, select: true);
                 Assert.That(runtime.TakeUpdate(), Does.Contain("onClick"));
-                Assert.That(nativeClicks, Is.EqualTo(2));
+                beam.SetPointerTarget(1, button, select: true);
+                beam.AuthorizeJavaScriptClick = null;
+                Assert.That(runtime.TakeUpdate(), Does.Not.Contain("onClick"));
+                Assert.That(nativeClicks, Is.EqualTo(3));
                 var panel = document.GetEntityByID("panel").gameObject;
                 panel.SetActive(false);
                 Assert.That(document.TryQueueJavaScriptClick("button"), Is.False);

@@ -14,7 +14,7 @@ namespace Orthoverse.Interaction
         private readonly Dictionary<MonoBehaviour, int> hoverCounts = new Dictionary<MonoBehaviour, int>();
         private bool legacySelect;
 
-        /// <summary>Optional host policy for forwarding entity selections to JavaScript.</summary>
+        /// <summary>Optional host policy checked when selecting and forwarding an entity to JavaScript.</summary>
         public Func<EntityBase, bool> AuthorizeJavaScriptClick { get; set; }
 
         /// <summary>Updates one host pointer from a ray and an optional selection on this sample.</summary>
@@ -135,7 +135,8 @@ namespace Orthoverse.Interaction
                 if (entity != null && entity.isActiveAndEnabled && entity.rootDocument != null &&
                     !string.IsNullOrEmpty(entity.DocumentId) && AuthorizeJavaScriptClick?.Invoke(entity) == true &&
                     entity != null && entity.isActiveAndEnabled && entity.rootDocument != null)
-                    entity.rootDocument.TryQueueJavaScriptClick(entity.DocumentId);
+                    entity.rootDocument.TryQueueJavaScriptClick(entity.DocumentId,
+                        () => this != null && isActiveAndEnabled && AuthorizeJavaScriptClick?.Invoke(entity) == true);
             }
             else if (target is Document document)
                 document.OnClickHandler();

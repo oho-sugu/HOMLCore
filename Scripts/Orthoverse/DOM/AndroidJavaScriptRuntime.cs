@@ -65,7 +65,11 @@ namespace Orthoverse.DOM
             if (completion != null)
                 Evaluate(completion, false).Forget();
             else if (startup == null)
-                Evaluate(messages.TakeUpdate(), true).Forget();
+            {
+                var update = messages.TakeUpdate();
+                if (!disposed)
+                    Evaluate(update, true).Forget();
+            }
             else if (nextScript < 0)
             {
                 nextScript = 0;

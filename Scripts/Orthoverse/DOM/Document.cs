@@ -180,16 +180,20 @@ namespace Orthoverse.DOM
 
         /// <summary>Queues a host-selected click on an active entity for onClick(entityId).</summary>
         [MoonSharpHidden]
-        public bool TryQueueJavaScriptClick(string entityId)
+        public bool TryQueueJavaScriptClick(string entityId) => TryQueueJavaScriptClick(entityId, null);
+
+        internal bool TryQueueJavaScriptClick(string entityId, Func<bool> authorizeDelivery)
         {
             if (!CanRunScripts || string.IsNullOrEmpty(entityId) ||
                 !(javaScriptRuntime is IHomlJavaScriptClickRuntime runtime))
                 return false;
 
             var entity = GetEntityByID(entityId);
+            bool IsTargetActive() => ReferenceEquals(javaScriptRuntime, runtime) &&
+                CanRunScripts && entity != null && entity.isActiveAndEnabled;
             return entity != null && entity.isActiveAndEnabled &&
-                runtime.TryQueueClick(entityId, () => ReferenceEquals(javaScriptRuntime, runtime) &&
-                    CanRunScripts && entity != null && entity.isActiveAndEnabled);
+                runtime.TryQueueClick(entityId, () => IsTargetActive() &&
+                    (authorizeDelivery == null || (authorizeDelivery() && IsTargetActive())));
         }
 
         /// <summary>Transfers ownership of a fresh runtime to this document.</summary>
