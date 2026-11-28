@@ -53,6 +53,16 @@ namespace Orthoverse
 
         private void LateUpdate() => CheckProximity(Time.unscaledTimeAsDouble);
 
+        /// <summary>Immediately rechecks distance after the host moves the viewpoint or scene anchors.</summary>
+        public void RefreshNow()
+        {
+            if (!isActiveAndEnabled)
+                return;
+
+            nextCheck = 0;
+            CheckProximity(Time.unscaledTimeAsDouble);
+        }
+
         private void CheckProximity(double now)
         {
             if (viewpoint == null)

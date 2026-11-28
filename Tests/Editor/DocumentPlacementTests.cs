@@ -64,6 +64,13 @@ namespace Orthoverse.Tests
                 viewer.transform.position = new Vector3(0, 0, 40);
                 apply.Invoke(proximity, new object[] { document });
                 Assert.That(paused.GetValue(document), Is.False);
+
+                viewer.transform.position = new Vector3(0, 0, 43);
+                proximity.RefreshNow();
+                Assert.That(paused.GetValue(document), Is.True);
+                viewer.transform.position = new Vector3(0, 0, 31);
+                proximity.RefreshNow();
+                Assert.That(paused.GetValue(document), Is.False);
             }
             finally
             {
