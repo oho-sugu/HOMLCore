@@ -54,6 +54,13 @@ namespace Orthoverse.Tests
                 DocumentManager.MaxScriptDocumentsPerFrame = 0;
                 advance.Invoke(scheduler, null);
                 Assert.That(runtimes.TrueForAll(runtime => runtime.Ticks == 0), Is.True);
+                const BindingFlags documentFlags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var dirty = typeof(Document).GetField("boundsNeedRefresh", documentFlags);
+                typeof(Document).GetMethod("InvalidateBounds", documentFlags).Invoke(documents[0], null);
+                Assert.That(dirty.GetValue(documents[0]), Is.True);
+                advance.Invoke(scheduler, null);
+                Assert.That(dirty.GetValue(documents[0]), Is.False);
+                Assert.That(runtimes.TrueForAll(runtime => runtime.Ticks == 0), Is.True);
                 DocumentManager.MaxScriptDocumentsPerFrame = activeBudget;
                 advance.Invoke(scheduler, null);
                 Assert.That(runtimes[0].Ticks + runtimes[1].Ticks + runtimes[2].Ticks, Is.EqualTo(1));

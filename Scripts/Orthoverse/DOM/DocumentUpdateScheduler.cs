@@ -13,6 +13,7 @@ namespace Orthoverse.DOM
         private static readonly ProfilerMarker UpdateMarker = new ProfilerMarker("HOML.DocumentScheduler.Update");
 
         private readonly HashSet<Document> documents = new HashSet<Document>();
+        private readonly HashSet<Document> pendingBounds = new HashSet<Document>();
         private readonly List<Document> snapshot = new List<Document>();
         private bool membershipChanged;
         private int nextIndex;
@@ -33,9 +34,14 @@ namespace Orthoverse.DOM
 
         internal static void Unregister(Document document)
         {
+            current?.pendingBounds.Remove(document);
             if (current != null && current.documents.Remove(document))
                 current.membershipChanged = true;
         }
+
+        internal static void MarkBoundsPending(Document document) => current?.pendingBounds.Add(document);
+
+        internal static void ClearBoundsPending(Document document) => current?.pendingBounds.Remove(document);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset()
@@ -49,6 +55,8 @@ namespace Orthoverse.DOM
         {
             if (current != this)
                 return false;
+            if (documents.Count != 0 && ScriptBudget == 0 && pendingBounds.Count == 0)
+                return true;
 
             using var sample = UpdateMarker.Auto();
             var now = Time.unscaledTimeAsDouble;

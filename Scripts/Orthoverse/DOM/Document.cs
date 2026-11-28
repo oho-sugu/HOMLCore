@@ -90,6 +90,7 @@ namespace Orthoverse.DOM
         public void resetBoxCollider()
         {
             boundsNeedRefresh = false;
+            DocumentUpdateScheduler.ClearBoundsPending(this);
             bool hasBounds = boundsGiven;
             if (!boundsGiven)
             {
@@ -404,7 +405,11 @@ namespace Orthoverse.DOM
         private void RefreshScheduledWork()
         {
             if (!disposed && isActiveAndEnabled && (boundsNeedRefresh || HasScheduledScript))
+            {
                 DocumentUpdateScheduler.Register(this);
+                if (boundsNeedRefresh)
+                    DocumentUpdateScheduler.MarkBoundsPending(this);
+            }
             else
                 DocumentUpdateScheduler.Unregister(this);
         }
