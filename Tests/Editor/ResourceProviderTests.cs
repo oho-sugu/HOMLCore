@@ -20,11 +20,19 @@ namespace Orthoverse.Tests
         public IEnumerator HiddenModelStartsFetchingOnFirstActivation()
         {
             yield return new EnterPlayMode();
-            yield return VerifyHiddenModelActivation();
+            yield return VerifyHiddenModelActivation(cancel: true);
             yield return new ExitPlayMode();
         }
 
-        private static IEnumerator VerifyHiddenModelActivation()
+        [UnityTest]
+        public IEnumerator HiddenModelImportsMeshOnFirstActivation()
+        {
+            yield return new EnterPlayMode();
+            yield return VerifyHiddenModelActivation(cancel: false);
+            yield return new ExitPlayMode();
+        }
+
+        private static IEnumerator VerifyHiddenModelActivation(bool cancel)
         {
             var host = new GameObject("Deferred model test");
             var pending = new UniTaskCompletionSource<byte[]>();
@@ -43,7 +51,7 @@ namespace Orthoverse.Tests
                     return pending.Task;
                 };
                 const string markup = @"<a-assets>
-                    <a-asset-item id=""item"" src=""model.glb"" preload=""false""></a-asset-item>
+                    <a-asset-item id=""item"" src=""model.gltf"" preload=""false""></a-asset-item>
                     </a-assets><a-gltf-model id=""model"" src=""#item"" visible=""false""></a-gltf-model>";
                 var address = new Uri("https://example.org/scene.homl");
                 var document = manager.OpenMarkupAsync(markup, address).GetAwaiter().GetResult().GetCurrent();
@@ -52,8 +60,34 @@ namespace Orthoverse.Tests
 
                 document.GetEntityByID("model").gameObject.SetActive(true);
                 yield return null;
-                Assert.That(requests, Is.EqualTo(new[] { new Uri(address, "model.glb") }));
+                Assert.That(requests, Is.EqualTo(new[] { new Uri(address, "model.gltf") }));
                 Assert.That(resourceToken.CanBeCanceled, Is.True);
+
+                if (!cancel)
+                {
+                    const string triangle = @"{
+                        ""asset"": {""version"": ""2.0""},
+                        ""scene"": 0, ""scenes"": [{""nodes"": [0]}],
+                        ""nodes"": [{""mesh"": 0}],
+                        ""meshes"": [{""primitives"": [{""attributes"": {""POSITION"": 0}}]}],
+                        ""accessors"": [{""bufferView"": 0, ""componentType"": 5126, ""count"": 3,
+                            ""type"": ""VEC3"", ""min"": [0, 0, 0], ""max"": [1, 1, 0]}],
+                        ""bufferViews"": [{""buffer"": 0, ""byteLength"": 36}],
+                        ""buffers"": [{""byteLength"": 36, ""uri"":
+                            ""data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA""}]
+                    }";
+                    pending.TrySetResult(Encoding.UTF8.GetBytes(triangle));
+                    var entity = document.GetEntityByID("model");
+                    var deadline = Time.realtimeSinceStartupAsDouble + 5;
+                    while (entity.transform.childCount == 0 && Time.realtimeSinceStartupAsDouble < deadline)
+                        yield return null;
+
+                    var mesh = entity.GetComponentInChildren<MeshFilter>();
+                    Assert.That(mesh, Is.Not.Null);
+                    Assert.That(mesh.sharedMesh.vertexCount, Is.EqualTo(3));
+                    Assert.That(entity.GetComponentInChildren<MeshRenderer>().enabled, Is.True);
+                    Assert.That(requests.Count, Is.EqualTo(1));
+                }
 
                 document.Dispose();
                 yield return null;
