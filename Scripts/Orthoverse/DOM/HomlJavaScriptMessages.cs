@@ -2,6 +2,7 @@ using System;
 using System.Text;
 using System.Threading;
 using Cysharp.Threading.Tasks;
+using Unity.Profiling;
 using UnityEngine;
 
 namespace Orthoverse.DOM
@@ -11,6 +12,7 @@ namespace Orthoverse.DOM
         internal const int MaxReplySize = 16 * 1024;
         private const int MaxRequests = 32;
         private const int MaxIdLength = 128;
+        private static readonly ProfilerMarker ApplyReplyMarker = new ProfilerMarker("HOML.JavaScript.ApplyReply");
 
         internal const string Bootstrap = @"(() => {
     const stringify = JSON.stringify;
@@ -124,6 +126,7 @@ namespace Orthoverse.DOM
         {
             if (disposed || string.IsNullOrEmpty(payload))
                 return;
+            using var sample = ApplyReplyMarker.Auto();
             if (payload.Length > MaxReplySize || Encoding.UTF8.GetByteCount(payload) > MaxReplySize)
                 throw new FormatException("JavaScript reply exceeds the document message limit.");
 

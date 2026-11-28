@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
+using Unity.Profiling;
 using UnityEngine;
 
 namespace Orthoverse.DOM
@@ -8,6 +9,7 @@ namespace Orthoverse.DOM
     internal sealed class DocumentUpdateScheduler : IPlayerLoopItem
     {
         private static DocumentUpdateScheduler current;
+        private static readonly ProfilerMarker UpdateMarker = new ProfilerMarker("HOML.DocumentScheduler.Update");
 
         private readonly HashSet<Document> documents = new HashSet<Document>();
         private readonly List<Document> snapshot = new List<Document>();
@@ -39,6 +41,7 @@ namespace Orthoverse.DOM
             if (current != this)
                 return false;
 
+            using var sample = UpdateMarker.Auto();
             var now = Time.unscaledTimeAsDouble;
             if (membershipChanged)
             {
