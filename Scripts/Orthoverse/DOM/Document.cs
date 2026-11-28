@@ -423,7 +423,14 @@ namespace Orthoverse.DOM
         private bool ScriptsArePaused => scriptsPaused || proximityPaused;
         private bool CanRunScripts => !ScriptsArePaused && isActiveAndEnabled &&
             DocumentUpdateScheduler.ScriptBudget != 0;
-        private double EffectiveUpdateInterval => Math.Max(scriptUpdateInterval, proximityUpdateInterval);
+
+        /// <summary>Reports suspension due to local policy, proximity, global suspension, or an inactive document.</summary>
+        [MoonSharpHidden]
+        public bool IsScriptUpdateSuspended => !CanRunScripts;
+
+        /// <summary>The minimum interval in seconds between eligible scheduled script updates.</summary>
+        [MoonSharpHidden]
+        public double EffectiveUpdateInterval => Math.Max(scriptUpdateInterval, proximityUpdateInterval);
 
         private void UpdateSchedule(bool previousPause, double previousInterval)
         {

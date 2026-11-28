@@ -164,6 +164,7 @@ namespace Orthoverse.Tests
                 DocumentManager.MaxScriptDocumentsPerFrame = 0;
                 advance.Invoke(scheduler, null);
                 Assert.That(runtimes.TrueForAll(runtime => runtime.Ticks == 0), Is.True);
+                Assert.That(documents.TrueForAll(document => document.IsScriptUpdateSuspended), Is.True);
                 const BindingFlags documentFlags = BindingFlags.Instance | BindingFlags.NonPublic;
                 var dirty = typeof(Document).GetField("boundsNeedRefresh", documentFlags);
                 documents[0].InvalidateBounds();
@@ -173,6 +174,7 @@ namespace Orthoverse.Tests
                 Assert.That(runtimes.TrueForAll(runtime => runtime.Ticks == 0), Is.True);
                 Assert.That(schedulerType.GetField("membershipChanged", documentFlags).GetValue(scheduler), Is.True);
                 DocumentManager.MaxScriptDocumentsPerFrame = activeBudget;
+                Assert.That(documents.TrueForAll(document => !document.IsScriptUpdateSuspended), Is.True);
                 advance.Invoke(scheduler, null);
                 Assert.That(runtimes[0].Ticks + runtimes[1].Ticks + runtimes[2].Ticks, Is.EqualTo(1));
                 SceneRuntime expectedNext = null;

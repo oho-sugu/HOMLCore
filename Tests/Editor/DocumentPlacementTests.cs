@@ -65,10 +65,9 @@ namespace Orthoverse.Tests
                 var document = container.GetCurrent();
                 const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
                 var paused = typeof(Document).GetProperty("ScriptsArePaused", flags);
-                var interval = typeof(Document).GetProperty("EffectiveUpdateInterval", flags);
                 var apply = typeof(DocumentProximityController).GetMethod("TryApplyPolicy", flags);
                 Assert.That(paused.GetValue(document), Is.False);
-                Assert.That(interval.GetValue(document), Is.EqualTo(0d));
+                Assert.That(document.EffectiveUpdateInterval, Is.EqualTo(0d));
                 var check = typeof(DocumentProximityController).GetMethod("CheckProximity", flags);
                 check.Invoke(proximity, new object[] { 1d });
                 viewer.transform.position = new Vector3(0, 0, 43);
@@ -83,7 +82,7 @@ namespace Orthoverse.Tests
                 viewer.transform.position = new Vector3(0, 0, 36);
                 apply.Invoke(proximity, new object[] { document });
                 Assert.That(paused.GetValue(document), Is.False);
-                Assert.That(interval.GetValue(document), Is.EqualTo(0.2d));
+                Assert.That(document.EffectiveUpdateInterval, Is.EqualTo(0.2d));
 
                 viewer.transform.position = new Vector3(0, 0, 43);
                 apply.Invoke(proximity, new object[] { document });
