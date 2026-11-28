@@ -63,7 +63,7 @@ namespace Orthoverse
                 byte[] bytes;
                 try
                 {
-                    bytes = await provider(documentUri, uri, kind, token);
+                    bytes = await provider(documentUri, uri, kind, token).AttachExternalCancellation(token);
                 }
                 finally
                 {

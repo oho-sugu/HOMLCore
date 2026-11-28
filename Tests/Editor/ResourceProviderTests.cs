@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using Orthoverse.DOM.Entity;
@@ -14,6 +15,33 @@ namespace Orthoverse.Tests
 {
     public sealed class ResourceProviderTests
     {
+        [Test]
+        public void CancelingAnOpenDoesNotWaitForTheResourceProvider()
+        {
+            var host = new GameObject("Resource provider test");
+            using var cancellation = new CancellationTokenSource();
+            var pending = new UniTaskCompletionSource<byte[]>();
+            try
+            {
+                var manager = host.AddComponent<DocumentManager>();
+                manager.ResourceProvider = (_, _, _, _) => pending.Task;
+                var open = manager.OpenMarkupAsync(
+                    @"<a-assets><a-asset-item id=""model"" src=""model.glb""></a-asset-item></a-assets>",
+                    new Uri("https://example.org/scene.homl"), cancellationToken: cancellation.Token);
+                Assert.That(open.Status, Is.EqualTo(UniTaskStatus.Pending));
+                cancellation.Cancel();
+                Assert.That(open.Status.IsCompleted(), Is.True);
+                Assert.Catch<OperationCanceledException>(() => open.GetAwaiter().GetResult());
+                pending.TrySetResult(new byte[] { 1 });
+                Assert.That(host.transform.childCount, Is.Zero);
+            }
+            finally
+            {
+                pending.TrySetResult(Array.Empty<byte>());
+                Object.DestroyImmediate(host);
+            }
+        }
+
         [Test]
         public void ExternalClassicScriptsUseHostProviderAndKeepDocumentOrder()
         {
