@@ -10,7 +10,6 @@ namespace Orthoverse
     [RequireComponent(typeof(DocumentManager))]
     public sealed class DocumentProximityController : MonoBehaviour
     {
-        private const double CheckIntervalSeconds = 0.25;
         private static readonly ProfilerMarker ProximityMarker = new ProfilerMarker("HOML.DocumentProximity.Check");
 
         private Transform viewpoint;
@@ -19,12 +18,14 @@ namespace Orthoverse
         private float wakeDistanceSquared;
         private double reducedUpdateInterval;
         private double nextCheck;
+        private double checkInterval;
         private bool applied;
 
         /// <summary>Sets the viewpoint and distances in Unity world units. Passing null clears this policy.</summary>
-        /// <remarks>Set wakeDistance below sleepDistance to keep a sleeping document paused until the viewer moves closer.</remarks>
+        /// <remarks>Set wakeDistance below sleepDistance to keep a sleeping document paused until the viewer moves closer.
+        /// Set checkIntervalSeconds to zero to check every frame.</remarks>
         public void Configure(Transform viewer, float nearDistance = 3, float sleepDistance = 12,
-            double reducedIntervalSeconds = 0.2, float? wakeDistance = null)
+            double reducedIntervalSeconds = 0.2, float? wakeDistance = null, double checkIntervalSeconds = 0.25)
         {
             if (!float.IsFinite(nearDistance) || nearDistance < 0)
                 throw new ArgumentOutOfRangeException(nameof(nearDistance));
@@ -36,18 +37,23 @@ namespace Orthoverse
             if (double.IsNaN(reducedIntervalSeconds) || double.IsInfinity(reducedIntervalSeconds) ||
                 reducedIntervalSeconds <= 0)
                 throw new ArgumentOutOfRangeException(nameof(reducedIntervalSeconds));
+            if (double.IsNaN(checkIntervalSeconds) || double.IsInfinity(checkIntervalSeconds) || checkIntervalSeconds < 0)
+                throw new ArgumentOutOfRangeException(nameof(checkIntervalSeconds));
 
             viewpoint = viewer;
             nearDistanceSquared = nearDistance * nearDistance;
             sleepDistanceSquared = sleepDistance * sleepDistance;
             wakeDistanceSquared = wake * wake;
             reducedUpdateInterval = reducedIntervalSeconds;
+            checkInterval = checkIntervalSeconds;
             nextCheck = 0;
             if (viewpoint == null)
                 ClearPolicy();
         }
 
-        private void LateUpdate()
+        private void LateUpdate() => CheckProximity(Time.unscaledTimeAsDouble);
+
+        private void CheckProximity(double now)
         {
             if (viewpoint == null)
             {
@@ -55,10 +61,9 @@ namespace Orthoverse
                 return;
             }
 
-            var now = Time.unscaledTimeAsDouble;
             if (now < nextCheck)
                 return;
-            nextCheck = now + CheckIntervalSeconds;
+            nextCheck = now + checkInterval;
 
             using var sample = ProximityMarker.Auto();
             var viewerPosition = viewpoint.position;
