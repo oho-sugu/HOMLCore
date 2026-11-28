@@ -20,7 +20,7 @@ namespace Orthoverse.Samples
         private static int nextRequest;
         private IntPtr host;
         private int pendingRequest;
-        private bool opened;
+        private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
 
         public IosWorkerTransport(string bundledLauncherHtml)
         {
@@ -39,7 +39,6 @@ namespace Orthoverse.Samples
 
             var request = new OpenRequest { id = DocumentId, bootstrap = bootstrap, scripts = source };
             await Send(JsonUtility.ToJson(request), token);
-            opened = host != IntPtr.Zero;
         }
 
         public UniTask<string> Evaluate(string command, string clickTarget, string apiReplyJson,
@@ -58,7 +57,7 @@ namespace Orthoverse.Samples
             if (host == IntPtr.Zero || pendingRequest != 0)
                 throw new InvalidOperationException("The iOS worker transport is unavailable.");
 
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime.Token);
             using var timer = deadline.CancelAfterSlim(TimeSpan.FromSeconds(15), DelayType.Realtime);
             var completion = new UniTaskCompletionSource<string>();
             var id = checked(++nextRequest);
@@ -98,11 +97,11 @@ namespace Orthoverse.Samples
 
             try
             {
-                if (opened)
-                    HomlWorkerHostRequest(handle, 0, "{\"id\":\"document\",\"operation\":\"close\"}", Reply);
+                lifetime.Cancel();
             }
             finally
             {
+                lifetime.Dispose();
                 HomlWorkerHostRelease(handle);
             }
         }

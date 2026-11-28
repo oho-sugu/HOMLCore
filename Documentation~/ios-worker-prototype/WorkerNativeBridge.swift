@@ -15,7 +15,9 @@ public func homlWorkerHostCreate(_ html: UnsafePointer<CChar>?) -> UnsafeMutable
 @_cdecl("HomlWorkerHostRelease")
 public func homlWorkerHostRelease(_ handle: UnsafeMutableRawPointer?) {
     guard let handle else { return }
-    Unmanaged<WorkerHost>.fromOpaque(handle).release()
+    let retained = Unmanaged<WorkerHost>.fromOpaque(handle)
+    retained.takeUnretainedValue().shutdown()
+    retained.release()
 }
 
 @available(iOS 15.0, *)

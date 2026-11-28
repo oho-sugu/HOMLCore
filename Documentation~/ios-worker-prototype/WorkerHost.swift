@@ -40,6 +40,7 @@ final class WorkerHost: NSObject, WKNavigationDelegate {
     private let webView: WKWebView
     private var initialNavigation: WKNavigation?
     private var allowsInitialNavigation = true
+    private var closed = false
     private(set) var isReady = false
     private(set) var launcherError: (any Error)?
 
@@ -67,7 +68,7 @@ final class WorkerHost: NSObject, WKNavigationDelegate {
 
     func waitUntilReady() async throws {
         let deadline = ProcessInfo.processInfo.systemUptime + 10
-        while !isReady && launcherError == nil && ProcessInfo.processInfo.systemUptime < deadline {
+        while !closed && !isReady && launcherError == nil && ProcessInfo.processInfo.systemUptime < deadline {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         if let launcherError { throw launcherError }
@@ -86,6 +87,23 @@ final class WorkerHost: NSObject, WKNavigationDelegate {
 
     func close(id: String) async throws {
         _ = try await call("globalThis.homlWorkerHost.close(id);", arguments: ["id": id])
+    }
+
+    func shutdown() {
+        guard !closed else { return }
+        closed = true
+        allowsInitialNavigation = false
+        initialNavigation = nil
+        if isReady {
+            let view = webView
+            Task { @MainActor in
+                _ = try? await view.callAsyncJavaScript(
+                    "globalThis.homlWorkerHost.shutdown();", arguments: [:], in: nil, contentWorld: .page)
+            }
+        } else {
+            webView.stopLoading()
+        }
+        isReady = false
     }
 
     private func call(_ body: String, arguments: [String: Any]) async throws -> Any? {

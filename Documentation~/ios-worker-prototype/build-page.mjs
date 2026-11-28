@@ -23,6 +23,7 @@ process.stdout.write(`<!doctype html>
 <script type="module" nonce="${nonce}">
 ${launcher}
 const documents = new Map();
+let closed = false;
 const workerUrl = URL.createObjectURL(new Blob([${workerSource}], { type: 'text/javascript' }));
 
 function close(id) {
@@ -34,6 +35,8 @@ function close(id) {
 Object.defineProperty(globalThis, 'homlWorkerHost', {
     value: Object.freeze({
         async open(id, bootstrap, scripts, timeoutMs) {
+            if (closed)
+                throw new Error('HOML worker host closed.');
             if (documents.has(id))
                 throw new Error('HOML worker already open.');
 
@@ -54,7 +57,15 @@ Object.defineProperty(globalThis, 'homlWorkerHost', {
                 throw new Error('HOML worker unavailable.');
             return documentWorker.evaluate(command);
         },
-        close
+        close,
+        shutdown() {
+            if (closed)
+                return;
+            closed = true;
+            for (const id of documents.keys())
+                close(id);
+            URL.revokeObjectURL(workerUrl);
+        }
     })
 });
 </script>

@@ -20,6 +20,20 @@ test('generated page installs a host interface behind a nonce and a deny-by-defa
     assert.ok(Object.isFrozen(host));
     await assert.rejects(host.evaluate('missing', { type: 'start' }), /unavailable/);
     host.close('missing');
+    let terminated = false;
+    globalThis.Worker = class {
+        postMessage(_, [port]) { this.port = port; }
+        terminate() {
+            this.port.close();
+            terminated = true;
+        }
+    };
+    const pending = assert.rejects(host.open('initializing', '', [], 1000), /worker closed/);
+    host.shutdown();
+    await pending;
+    assert.equal(terminated, true);
+    host.shutdown();
+    await assert.rejects(host.open('late', '', [], 1000), /host closed/);
 });
 
 test('exports an executable bootstrap for the native fixture', () => {
