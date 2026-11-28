@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
+using Orthoverse.DOM.Entity;
 using UnityEngine;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
@@ -126,6 +127,53 @@ namespace Orthoverse.Tests
             finally
             {
                 Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
+        public void ImagePrimitivesUseAssetReferencesAndShareIdenticalInlineTextures()
+        {
+            var host = new GameObject("Image primitive test");
+            var source = new Texture2D(1, 1);
+            try
+            {
+                source.SetPixel(0, 0, Color.white);
+                source.Apply();
+                var imageBytes = source.EncodeToPNG();
+                var uri = new Uri("https://example.org/exhibit/main.homl");
+                var requests = new List<Uri>();
+                var manager = host.AddComponent<DocumentManager>();
+                manager.ResourceProvider = (_, address, kind, _) =>
+                {
+                    Assert.That(kind, Is.EqualTo(HomlResourceKind.Texture));
+                    requests.Add(address);
+                    return UniTask.FromResult(imageBytes);
+                };
+                const string markup = @"<a-assets><img id=""logo"" src=""logo.png""></a-assets>
+                    <a-image id=""logo-panel"" src=""#logo""></a-image>
+                    <a-image id=""panel"" width=""3"" height=""2"" src=""images/panel.png""></a-image>
+                    <a-image id=""copy"" src=""./images/panel.png""></a-image>";
+                var document = manager.OpenMarkupAsync(markup, uri).GetAwaiter().GetResult().GetCurrent();
+
+                var panel = document.GetEntityByID("panel");
+                var copy = document.GetEntityByID("copy");
+                var logo = document.GetEntityByID("logo-panel");
+                var panelMaterial = panel.GetComponent<MeshRenderer>().sharedMaterial;
+                Assert.That(panel, Is.TypeOf<AImage>());
+                Assert.That(panel.GetComponent<MeshFilter>().sharedMesh.bounds.size, Is.EqualTo(new Vector3(3, 2, 0)));
+                Assert.That(panelMaterial.shader.name, Does.Contain("Unlit"));
+                Assert.That(panelMaterial.mainTexture, Is.Not.Null);
+                Assert.That(copy.GetComponent<MeshRenderer>().sharedMaterial.mainTexture, Is.SameAs(panelMaterial.mainTexture));
+                Assert.That(logo.GetComponent<MeshRenderer>().sharedMaterial.mainTexture, Is.SameAs(document.textures["logo"]));
+                Assert.That(requests, Is.EqualTo(new[] { new Uri(uri, "logo.png"), new Uri(uri, "images/panel.png") }));
+                var inlineTexture = panelMaterial.mainTexture;
+                document.Dispose();
+                Assert.That(inlineTexture == null, Is.True);
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+                Object.DestroyImmediate(source);
             }
         }
     }

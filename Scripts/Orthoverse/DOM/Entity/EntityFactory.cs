@@ -11,6 +11,7 @@ namespace Orthoverse.DOM.Entity
             EntityTemplate.addEntityTemplate("a-sphere",typeof(ASphere));
             EntityTemplate.addEntityTemplate("a-plane",typeof(APlane));
             EntityTemplate.addEntityTemplate("a-circle",typeof(ACircle));
+            EntityTemplate.addEntityTemplate("a-image",typeof(AImage));
             EntityTemplate.addEntityTemplate("a-ring",typeof(ARing));
             EntityTemplate.addEntityTemplate("a-triangle",typeof(ATriangle));
             EntityTemplate.addEntityTemplate("a-gltf-model",typeof(AGltfModel));

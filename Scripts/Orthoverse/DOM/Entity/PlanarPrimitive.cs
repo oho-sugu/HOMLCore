@@ -10,6 +10,8 @@ namespace Orthoverse.DOM.Entity
 
         protected abstract string Primitive { get; }
         protected abstract IReadOnlyList<string> GeometryProperties { get; }
+        protected virtual string Geometry => Primitive;
+        protected virtual string DefaultShader => "standard";
 
         public sealed override void initialize()
         {
@@ -24,9 +26,11 @@ namespace Orthoverse.DOM.Entity
                 aliases.Add(Primitive, attrAlias);
             }
 
-            components.Add("material", ComponentTemplate.getComponent("material"));
+            var material = (Material)ComponentTemplate.getComponent("material");
+            material.DefaultShader = DefaultShader;
+            components.Add("material", material);
             var geometry = ComponentTemplate.getComponent("geometry");
-            geometry.addAttribute("primitive", Primitive);
+            geometry.addAttribute("primitive", Geometry);
             components.Add("geometry", geometry);
         }
 

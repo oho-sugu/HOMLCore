@@ -8,6 +8,7 @@ namespace Orthoverse.DOM.Component
     public class Material : ComponentBase
     {
         public UnityEngine.Material material;
+        internal string DefaultShader { get; set; } = "standard";
 
         public override void initialize() => name = "material";
 
@@ -22,7 +23,7 @@ namespace Orthoverse.DOM.Component
 
         public override void Construct(EntityBase entity)
         {
-            var shaderName = attrDic.TryGetValue("shader", out var requestedShader) ? requestedShader : "standard";
+            var shaderName = attrDic.TryGetValue("shader", out var requestedShader) ? requestedShader : DefaultShader;
             var renderer = entity.gameObject.AddComponent<MeshRenderer>();
             if (shaderName != "standard" && shaderName != "flat")
                 return;
@@ -30,7 +31,13 @@ namespace Orthoverse.DOM.Component
             var document = entity.rootDocument;
             Texture2D texture = null;
             if (attrDic.TryGetValue("src", out var source))
-                document.textures.TryGetValue(source.TrimStart('#'), out texture);
+            {
+                source = source.Trim();
+                if (!document.textures.TryGetValue(source.TrimStart('#'), out texture) &&
+                    !source.StartsWith("#", StringComparison.Ordinal) &&
+                    Uri.TryCreate(document.uri, source, out var uri))
+                    document.InlineTextures.TryGetValue(uri, out texture);
+            }
 
             var flat = shaderName == "flat";
             var template = flat ? document.FlatMaterialTemplate : document.StandardMaterialTemplate;

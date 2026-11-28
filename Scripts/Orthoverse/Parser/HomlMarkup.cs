@@ -8,13 +8,16 @@ namespace Orthoverse
     {
         public IReadOnlyList<HomlElement> Roots { get; }
         public IReadOnlyList<HomlElement> Assets { get; }
+        public IReadOnlyList<string> ImageSources { get; }
         public IReadOnlyList<string> LuaScripts { get; }
         public IReadOnlyList<string> JavaScript { get; }
 
-        private HomlMarkup(List<HomlElement> roots, List<HomlElement> assets, List<string> luaScripts, List<string> javaScript)
+        private HomlMarkup(List<HomlElement> roots, List<HomlElement> assets, List<string> imageSources,
+            List<string> luaScripts, List<string> javaScript)
         {
             Roots = roots.AsReadOnly();
             Assets = assets.AsReadOnly();
+            ImageSources = imageSources.AsReadOnly();
             LuaScripts = luaScripts.AsReadOnly();
             JavaScript = javaScript.AsReadOnly();
         }
@@ -27,20 +30,29 @@ namespace Orthoverse
             var html = new HtmlDocument();
             html.LoadHtml(source);
             var assets = new List<HomlElement>();
+            var imageSources = new List<string>();
             var luaScripts = new List<string>();
             var javaScript = new List<string>();
-            var roots = ReadElements(html.DocumentNode, assets, luaScripts, javaScript);
-            return new HomlMarkup(roots, assets, luaScripts, javaScript);
+            var roots = ReadElements(html.DocumentNode, assets, imageSources, luaScripts, javaScript);
+            return new HomlMarkup(roots, assets, imageSources, luaScripts, javaScript);
         }
 
         private static List<HomlElement> ReadElements(
-            HtmlNode parent, List<HomlElement> assets, List<string> luaScripts, List<string> javaScript)
+            HtmlNode parent, List<HomlElement> assets, List<string> imageSources,
+            List<string> luaScripts, List<string> javaScript)
         {
             var elements = new List<HomlElement>();
             foreach (var node in parent.ChildNodes)
             {
                 if (node.NodeType != HtmlNodeType.Element)
                     continue;
+
+                if (node.Name == "a-image")
+                {
+                    var source = node.GetAttributeValue("src", "").Trim();
+                    if (source.Length > 0 && source[0] != '#')
+                        imageSources.Add(source);
+                }
 
                 if (node.Name == "script" && node.Attributes["src"] == null)
                 {
@@ -59,7 +71,7 @@ namespace Orthoverse
                     node.Name,
                     node.Name == "title" ? node.InnerHtml : "",
                     attributes,
-                    ReadElements(node, assets, luaScripts, javaScript));
+                    ReadElements(node, assets, imageSources, luaScripts, javaScript));
                 if (parent.Name == "a-assets")
                     assets.Add(element);
 

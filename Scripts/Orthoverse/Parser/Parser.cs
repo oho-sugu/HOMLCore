@@ -128,6 +128,16 @@ namespace Orthoverse
                         break;
                 }
             }
+            foreach (var imageSource in markup.ImageSources)
+            {
+                if (!Uri.TryCreate(doc.uri, imageSource, out var uri) || doc.InlineTextures.ContainsKey(uri))
+                    continue;
+
+                var texture = await downloadTexture(doc.Resources, uri, token);
+                if (texture != null)
+                    doc.InlineTextures.Add(uri, texture);
+            }
+
             foreach (var script in markup.LuaScripts){
                 doc.addScript(script);
             }
