@@ -33,6 +33,9 @@ namespace Orthoverse.DOM
 
     public interface IHomlJavaScriptSceneRuntime : IHomlJavaScriptApiRuntime
     {
+        /// <summary>Starts a runtime with scene operations and an optional API delivery policy.</summary>
+        /// <remarks>Evaluate the delivery policy on the Unity main thread immediately before
+        /// returning a successful API response to JavaScript. A false result or exception denies delivery.</remarks>
         void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition,
             HomlCallApi callApi, HomlSetVisible setVisible, Func<string, bool> authorizeApiDelivery = null);
     }

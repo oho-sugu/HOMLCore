@@ -79,6 +79,41 @@ namespace Orthoverse.Tests
         }
 
         [Test]
+        public void DynamicApiPolicyRequiresARuntimeThatCanCheckDelivery()
+        {
+            var document = Parser.getInstance().parse(new Uri("https://example.org/api.homl"),
+                "<script>function start() {}</script>").GetAwaiter().GetResult();
+            try
+            {
+                var runtime = new ApiOnlyRuntime();
+                var operations = new Dictionary<string, HomlApiOperation>
+                {
+                    ["read"] = (_, _) => UniTask.FromResult("result")
+                };
+                Assert.Throws<NotSupportedException>(() => document.AttachJavaScriptRuntime(runtime,
+                    operations: operations, authorizeApiOperation: _ => true));
+                Assert.That(runtime.Disposed, Is.False);
+                document.AttachJavaScriptRuntime(runtime, operations: operations);
+                document.Dispose();
+                Assert.That(runtime.Disposed, Is.True);
+            }
+            finally
+            {
+                if (document != null)
+                    document.Dispose();
+            }
+        }
+
+        private sealed class ApiOnlyRuntime : IHomlJavaScriptApiRuntime
+        {
+            internal bool Disposed { get; private set; }
+            public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition) { }
+            public void Start(IReadOnlyList<string> scripts, HomlSetPosition setPosition, HomlCallApi callApi) { }
+            public void Tick() { }
+            public void Dispose() => Disposed = true;
+        }
+
+        [Test]
         public void JavaScriptApiAuthorizationIsReevaluatedForEachCall()
         {
             var document = Parser.getInstance().parse(new Uri("https://example.org/api.homl"),

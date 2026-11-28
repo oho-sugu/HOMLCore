@@ -174,7 +174,7 @@ namespace Orthoverse.DOM
         /// <summary>Transfers ownership of a fresh runtime to this document.</summary>
         /// <remarks>Each scene change requires authorization from its corresponding policy.
         /// API calls require registration and are checked against the optional API policy on dispatch.
-        /// Calls check authorization again after completion and scene runtimes check it before delivery.</remarks>
+        /// With an API policy, the runtime must support rechecking authorization before delivery.</remarks>
         [MoonSharpHidden]
         public void AttachJavaScriptRuntime(IHomlJavaScriptRuntime runtime,
             Func<string, bool> authorizePosition = null,
@@ -194,6 +194,8 @@ namespace Orthoverse.DOM
             {
                 if (!(runtime is IHomlJavaScriptApiRuntime))
                     throw new NotSupportedException("This JavaScript runtime does not support host API calls.");
+                if (authorizeApiOperation != null && !(runtime is IHomlJavaScriptSceneRuntime))
+                    throw new NotSupportedException("This JavaScript runtime cannot recheck API authorization before delivery.");
                 apiOperations = new Dictionary<string, HomlApiOperation>(operations, StringComparer.Ordinal);
             }
             javaScriptRuntime = runtime;
