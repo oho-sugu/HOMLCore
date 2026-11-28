@@ -75,12 +75,30 @@ namespace Orthoverse
 
         private void ApplyPolicy(Document document, Vector3 viewerPosition)
         {
-            var center = document.transform.TransformPoint(document.bounds.center);
-            var distanceSquared = (center - viewerPosition).sqrMagnitude;
+            var distanceSquared = DistanceSquaredToBounds(document, viewerPosition);
             document.SetProximityScriptSchedule(
                 distanceSquared >= sleepDistanceSquared,
                 distanceSquared > nearDistanceSquared ? reducedUpdateInterval : 0);
             applied = true;
+        }
+
+        private static float DistanceSquaredToBounds(Document document, Vector3 viewerPosition)
+        {
+            var matrix = document.transform.localToWorldMatrix;
+            var bounds = document.bounds;
+            var center = matrix.MultiplyPoint3x4(bounds.center);
+            var extents = bounds.extents;
+            // Enclose the transformed bounds so rotated or scaled content never sleeps early.
+            var worldExtents = new Vector3(
+                Mathf.Abs(matrix.m00) * extents.x + Mathf.Abs(matrix.m01) * extents.y + Mathf.Abs(matrix.m02) * extents.z,
+                Mathf.Abs(matrix.m10) * extents.x + Mathf.Abs(matrix.m11) * extents.y + Mathf.Abs(matrix.m12) * extents.z,
+                Mathf.Abs(matrix.m20) * extents.x + Mathf.Abs(matrix.m21) * extents.y + Mathf.Abs(matrix.m22) * extents.z);
+            var offset = viewerPosition - center;
+            var outside = new Vector3(
+                Mathf.Max(0f, Mathf.Abs(offset.x) - worldExtents.x),
+                Mathf.Max(0f, Mathf.Abs(offset.y) - worldExtents.y),
+                Mathf.Max(0f, Mathf.Abs(offset.z) - worldExtents.z));
+            return outside.sqrMagnitude;
         }
 
         private void OnEnable() => nextCheck = 0;

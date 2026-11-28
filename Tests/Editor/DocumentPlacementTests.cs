@@ -11,6 +11,48 @@ namespace Orthoverse.Tests
     public sealed class DocumentPlacementTests
     {
         [Test]
+        public void ProximityUsesWorldBoundsOfRotatedAndScaledContent()
+        {
+            var root = new GameObject("Host");
+            var viewer = new GameObject("Viewer");
+            try
+            {
+                root.transform.localScale = new Vector3(2, 1, 3);
+                var manager = root.AddComponent<DocumentManager>();
+                manager.ResolvePlacement = (_, _, _, _) =>
+                    new Pose(Vector3.zero, Quaternion.Euler(0, 90, 0));
+                var proximity = root.AddComponent<DocumentProximityController>();
+                proximity.Configure(viewer.transform);
+
+                var uri = new Uri("https://example.org/world.homl");
+                viewer.transform.position = new Vector3(0, 0, 31);
+                var container = manager.OpenMarkupAsync(
+                    @"<body bounds=""center: 0 0 0; size: 20 2 2""></body>", uri).GetAwaiter().GetResult();
+                var document = container.GetCurrent();
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var paused = typeof(Document).GetProperty("ScriptsArePaused", flags);
+                var interval = typeof(Document).GetProperty("EffectiveUpdateInterval", flags);
+                var apply = typeof(DocumentProximityController).GetMethod("TryApplyPolicy", flags);
+                Assert.That(paused.GetValue(document), Is.False);
+                Assert.That(interval.GetValue(document), Is.EqualTo(0d));
+
+                viewer.transform.position = new Vector3(0, 0, 36);
+                apply.Invoke(proximity, new object[] { document });
+                Assert.That(paused.GetValue(document), Is.False);
+                Assert.That(interval.GetValue(document), Is.EqualTo(0.2d));
+
+                viewer.transform.position = new Vector3(0, 0, 43);
+                apply.Invoke(proximity, new object[] { document });
+                Assert.That(paused.GetValue(document), Is.True);
+            }
+            finally
+            {
+                Object.DestroyImmediate(viewer);
+                Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
         public void ProximityUsesCurrentDocumentBoundsBeforeItsFirstUpdate()
         {
             var root = new GameObject("Host");
