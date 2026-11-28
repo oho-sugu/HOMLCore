@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Reflection;
 using NUnit.Framework;
 using Orthoverse.DOM;
 using Orthoverse.DOM.Entity;
@@ -94,6 +95,7 @@ namespace Orthoverse.Tests
             var parent = new GameObject("Parent");
             try
             {
+                parent.SetActive(false);
                 parent.transform.SetPositionAndRotation(new Vector3(10, -2, 6), Quaternion.Euler(20, 60, 30));
                 parent.transform.localScale = new Vector3(5, 1, 2);
                 var document = new GameObject("Document").AddComponent<Document>();
@@ -113,6 +115,20 @@ namespace Orthoverse.Tests
                 Assert.That(bounds.size.x, Is.EqualTo(1).Within(0.001));
                 Assert.That(bounds.size.y, Is.EqualTo(2).Within(0.001));
                 Assert.That(bounds.size.z, Is.EqualTo(3).Within(0.001));
+
+                var invalidate = typeof(Document).GetMethod("InvalidateBounds", BindingFlags.Instance | BindingFlags.NonPublic);
+                var tick = typeof(Document).GetMethod("TickScheduledWork", BindingFlags.Instance | BindingFlags.NonPublic);
+                cube.transform.localPosition = new Vector3(4, 0, 0);
+                invalidate.Invoke(document, null);
+                cube.transform.localPosition = new Vector3(5, 0, 0);
+                invalidate.Invoke(document, null);
+                Assert.That(bounds.center.x, Is.EqualTo(2).Within(0.001));
+                tick.Invoke(document, new object[] { 0d });
+                Assert.That(bounds.center.x, Is.EqualTo(5).Within(0.001));
+
+                cube.transform.localPosition = new Vector3(6, 0, 0);
+                tick.Invoke(document, new object[] { 1d });
+                Assert.That(bounds.center.x, Is.EqualTo(5).Within(0.001));
             }
             finally
             {

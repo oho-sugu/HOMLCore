@@ -104,6 +104,16 @@ namespace Orthoverse.DOM.Component
             tmp.alignment = (TextAlignmentOptions)align;
 
             tmp.color = ParseUtil.parseColor(strcolor);
+            e.event_start += RefreshLabelBounds;
+        }
+
+        private void RefreshLabelBounds(EntityBase entity)
+        {
+            if (tmp.font == null)
+                return;
+
+            tmp.ForceMeshUpdate();
+            entity.rootDocument.InvalidateBounds();
         }
     }
 }

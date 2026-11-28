@@ -73,7 +73,7 @@ namespace Orthoverse.DOM.Component
                 throw new InvalidOperationException($"Model '{modelName}' could not be imported.");
 
             model.transform.SetParent(entity.transform, false);
-            document.resetBoxCollider();
+            document.InvalidateBounds();
         }
 
         protected virtual async UniTask<GameObject> ImportModel(GltfData data, CancellationToken token)

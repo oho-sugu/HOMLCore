@@ -80,6 +80,7 @@ namespace Orthoverse.DOM
         [MoonSharpHidden]
         public void resetBoxCollider()
         {
+            boundsNeedRefresh = false;
             bool hasBounds = boundsGiven;
             if (!boundsGiven)
             {
@@ -90,6 +91,15 @@ namespace Orthoverse.DOM
             documentCollider.center = bounds.center;
             documentCollider.size = bounds.size;
             documentCollider.enabled = hasBounds;
+        }
+
+        internal void InvalidateBounds()
+        {
+            if (boundsGiven || documentCollider == null || boundsNeedRefresh)
+                return;
+
+            boundsNeedRefresh = true;
+            RefreshScheduledWork();
         }
 
         private static void CollectBounds(
@@ -219,9 +229,7 @@ namespace Orthoverse.DOM
                 return false;
 
             entity.transform.localPosition = new Vector3(x, y, z);
-            boundsNeedRefresh = !boundsGiven && documentCollider != null;
-            if (boundsNeedRefresh)
-                RefreshScheduledWork();
+            InvalidateBounds();
             return true;
         }
 
@@ -310,7 +318,6 @@ namespace Orthoverse.DOM
         {
             if (boundsNeedRefresh)
             {
-                boundsNeedRefresh = false;
                 resetBoxCollider();
                 RefreshScheduledWork();
             }
