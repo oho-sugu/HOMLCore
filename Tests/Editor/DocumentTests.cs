@@ -1,0 +1,71 @@
+using System;
+using NUnit.Framework;
+using Orthoverse.DOM;
+using Orthoverse.DOM.Entity;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace Orthoverse.Tests
+{
+    public sealed class DocumentTests
+    {
+        [Test]
+        public void ParserCreatesInactiveDocumentWithExplicitBoundsAndScripts()
+        {
+            const string source = @"<html><head><title>Test world</title></head>
+                <body bounds=""center: 1 2 3; size: 4 5 6"">
+                    <a-scene id=""world""></a-scene><script>function start() {}</script>
+                </body></html>";
+            var document = Parser.getInstance().parse(new Uri("https://example.org/world.homl"), source)
+                .GetAwaiter().GetResult();
+            try
+            {
+                Assert.That(document.title, Is.EqualTo("Test world"));
+                Assert.That(document.GetEntityByID("world"), Is.TypeOf<AScene>());
+                Assert.That(document.HasJavaScript, Is.True);
+                Assert.That(document.gameObject.activeSelf, Is.False);
+
+                var collider = document.GetComponent<BoxCollider>();
+                Assert.That(collider.enabled, Is.True);
+                Assert.That(collider.center, Is.EqualTo(new Vector3(1, 2, 3)));
+                Assert.That(collider.size, Is.EqualTo(new Vector3(4, 5, 6)));
+            }
+            finally
+            {
+                Object.DestroyImmediate(document.gameObject);
+            }
+        }
+
+        [Test]
+        public void ColliderUsesDocumentSpaceUnderTransformedParent()
+        {
+            var parent = new GameObject("Parent");
+            try
+            {
+                parent.transform.SetPositionAndRotation(new Vector3(10, -2, 6), Quaternion.Euler(20, 60, 30));
+                parent.transform.localScale = new Vector3(5, 1, 2);
+                var document = new GameObject("Document").AddComponent<Document>();
+                document.transform.SetParent(parent.transform, false);
+                var cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                cube.transform.SetParent(document.transform, false);
+                cube.transform.localPosition = new Vector3(2, 0, 0);
+                cube.transform.localRotation = Quaternion.Euler(0, 0, 90);
+                cube.transform.localScale = new Vector3(-2, 1, 3);
+
+                document.init(Array.Empty<EntityBase>(), "");
+                var bounds = document.GetComponent<BoxCollider>();
+                Assert.That(bounds.enabled, Is.True);
+                Assert.That(bounds.center.x, Is.EqualTo(2).Within(0.001));
+                Assert.That(bounds.center.y, Is.EqualTo(0).Within(0.001));
+                Assert.That(bounds.center.z, Is.EqualTo(0).Within(0.001));
+                Assert.That(bounds.size.x, Is.EqualTo(1).Within(0.001));
+                Assert.That(bounds.size.y, Is.EqualTo(2).Within(0.001));
+                Assert.That(bounds.size.z, Is.EqualTo(3).Within(0.001));
+            }
+            finally
+            {
+                Object.DestroyImmediate(parent);
+            }
+        }
+    }
+}
