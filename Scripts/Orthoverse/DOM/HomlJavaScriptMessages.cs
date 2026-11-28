@@ -87,6 +87,7 @@ namespace Orthoverse.DOM
         private readonly Func<string, bool> authorizeApiDelivery;
         private ApiReply apiReply;
         private string clickTarget;
+        private Func<bool> canDeliverClick;
         private bool apiPending;
         private bool disposed;
 
@@ -99,11 +100,13 @@ namespace Orthoverse.DOM
             this.authorizeApiDelivery = authorizeApiDelivery;
         }
 
-        internal bool TryQueueClick(string entityId)
+        internal bool TryQueueClick(string entityId, Func<bool> canDeliver)
         {
-            if (disposed || clickTarget != null || string.IsNullOrEmpty(entityId) || entityId.Length > MaxIdLength)
+            if (disposed || clickTarget != null || canDeliver == null ||
+                string.IsNullOrEmpty(entityId) || entityId.Length > MaxIdLength)
                 return false;
             clickTarget = entityId;
+            canDeliverClick = canDeliver;
             return true;
         }
 
@@ -112,8 +115,14 @@ namespace Orthoverse.DOM
             if (clickTarget == null)
                 return RunUpdate;
 
-            var click = JsonUtility.ToJson(new ClickEvent { id = clickTarget });
+            var target = clickTarget;
+            var canDeliver = canDeliverClick;
             clickTarget = null;
+            canDeliverClick = null;
+            if (!canDeliver())
+                return RunUpdate;
+
+            var click = JsonUtility.ToJson(new ClickEvent { id = target });
             return "if (typeof onClick === 'function') onClick((" + click + ").id);\n" + RunUpdate;
         }
 
@@ -223,6 +232,7 @@ namespace Orthoverse.DOM
 
             disposed = true;
             clickTarget = null;
+            canDeliverClick = null;
             apiReply = null;
             try
             {

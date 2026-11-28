@@ -54,7 +54,7 @@ namespace Orthoverse.DOM
             }
         }
 
-        public bool TryQueueClick(string entityId) => messages?.TryQueueClick(entityId) == true;
+        public bool TryQueueClick(string entityId, Func<bool> canDeliver) => messages?.TryQueueClick(entityId, canDeliver) == true;
 
         public void Tick()
         {

@@ -8,7 +8,8 @@ namespace Orthoverse.DOM
     /// <summary>Receives host-selected entity clicks for delivery on a scheduled script tick.</summary>
     public interface IHomlJavaScriptClickRuntime
     {
-        bool TryQueueClick(string entityId);
+        /// <summary>Queues a click. Evaluate canDeliver on the main thread immediately before dispatch.</summary>
+        bool TryQueueClick(string entityId, Func<bool> canDeliver);
     }
 
     /// <summary>A host-provided JavaScript context owned by one HOML document.</summary>

@@ -51,7 +51,9 @@ namespace Orthoverse.Tests
                 Assert.That(document.TryQueueJavaScriptClick("button"), Is.False);
                 panel.SetActive(true);
                 Assert.That(document.TryQueueJavaScriptClick("button"), Is.True);
-                runtime.TakeUpdate();
+                panel.SetActive(false);
+                Assert.That(runtime.TakeUpdate(), Does.Not.Contain("onClick"));
+                panel.SetActive(true);
                 document.SetScriptSchedule(true);
                 Assert.That(document.TryQueueJavaScriptClick("button"), Is.False);
             }
@@ -473,8 +475,8 @@ namespace Orthoverse.Tests
             internal void Receive(string payload) =>
                 BridgeType.GetMethod("ApplyReply", BridgeMethods).Invoke(bridge, new object[] { payload });
 
-            public bool TryQueueClick(string entityId) =>
-                (bool)BridgeType.GetMethod("TryQueueClick", BridgeMethods).Invoke(bridge, new object[] { entityId });
+            public bool TryQueueClick(string entityId, Func<bool> canDeliver) =>
+                (bool)BridgeType.GetMethod("TryQueueClick", BridgeMethods).Invoke(bridge, new object[] { entityId, canDeliver });
 
             internal string TakeUpdate() =>
                 (string)BridgeType.GetMethod("TakeUpdate", BridgeMethods).Invoke(bridge, null);

@@ -187,7 +187,9 @@ namespace Orthoverse.DOM
                 return false;
 
             var entity = GetEntityByID(entityId);
-            return entity != null && entity.isActiveAndEnabled && runtime.TryQueueClick(entityId);
+            return entity != null && entity.isActiveAndEnabled &&
+                runtime.TryQueueClick(entityId, () => ReferenceEquals(javaScriptRuntime, runtime) &&
+                    CanRunScripts && entity != null && entity.isActiveAndEnabled);
         }
 
         /// <summary>Transfers ownership of a fresh runtime to this document.</summary>
