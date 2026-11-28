@@ -1,0 +1,100 @@
+import WebKit
+
+/// An iOS device-test host for the generated HOML launcher page.
+@available(iOS 15.0, *)
+@MainActor
+final class WorkerHost: NSObject, WKNavigationDelegate {
+    enum HostError: Error {
+        case launcherUnavailable
+        case invalidReply
+    }
+
+    private let webView: WKWebView
+    private var initialNavigation: WKNavigation?
+    private var allowsInitialNavigation = true
+    private(set) var isReady = false
+    private(set) var launcherError: (any Error)?
+
+    /// Pass only the HTML generated and bundled by the host application.
+    init(bundledLauncherHTML: String) {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+        webView = WKWebView(frame: .zero, configuration: configuration)
+        super.init()
+        webView.navigationDelegate = self
+        initialNavigation = webView.loadHTMLString(bundledLauncherHTML, baseURL: nil)
+    }
+
+    func open(id: String, bootstrap: String, scripts: [String], timeoutMilliseconds: Int) async throws {
+        let reply = try await call(
+            "return await globalThis.homlWorkerHost.open(id, bootstrap, scripts, timeoutMs);",
+            arguments: ["id": id, "bootstrap": bootstrap, "scripts": scripts, "timeoutMs": timeoutMilliseconds])
+        guard reply as? Bool == true else {
+            throw HostError.invalidReply
+        }
+    }
+
+    func evaluate(id: String, command: [String: Any]) async throws -> String {
+        let reply = try await call(
+            "return await globalThis.homlWorkerHost.evaluate(id, command);",
+            arguments: ["id": id, "command": command])
+        guard let batch = reply as? String, batch.utf8.count <= 16 * 1024 else {
+            throw HostError.invalidReply
+        }
+        return batch
+    }
+
+    func close(id: String) async throws {
+        _ = try await call("globalThis.homlWorkerHost.close(id);", arguments: ["id": id])
+    }
+
+    private func call(_ body: String, arguments: [String: Any]) async throws -> Any? {
+        guard isReady else {
+            throw HostError.launcherUnavailable
+        }
+        return try await webView.callAsyncJavaScript(body, arguments: arguments, in: nil, contentWorld: .page)
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard allowsInitialNavigation, action.targetFrame?.isMainFrame == true,
+              action.request.url?.absoluteString == "about:blank" else {
+            decisionHandler(.cancel)
+            return
+        }
+        allowsInitialNavigation = false
+        decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard let initialNavigation, navigation === initialNavigation else { return }
+        allowsInitialNavigation = false
+        self.initialNavigation = nil
+        isReady = true
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+                 withError error: any Error) {
+        if let initialNavigation, navigation === initialNavigation {
+            fail(error)
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
+        if let initialNavigation, navigation === initialNavigation {
+            fail(error)
+        }
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        fail(HostError.launcherUnavailable)
+    }
+
+    private func fail(_ error: any Error) {
+        isReady = false
+        allowsInitialNavigation = false
+        initialNavigation = nil
+        launcherError = error
+    }
+}

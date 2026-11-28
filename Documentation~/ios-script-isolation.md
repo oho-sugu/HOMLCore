@@ -15,6 +15,8 @@ The [worker protocol prototype](ios-worker-prototype/worker.js) uses a transferr
 
 The [page builder](ios-worker-prototype/build-page.mjs) emits a self-contained UTF-8 HTML page on standard output. The page exposes `homlWorkerHost.open`, `evaluate`, and `close` for a native caller. After an evaluation deadline expires, close that document ID before reopening it. The generated policy denies connections and permits blob scripts for the classic worker. Verify policy inheritance and worker execution in WKWebView before enabling the prototype for external content.
 
+Add [WorkerHost.swift](ios-worker-prototype/WorkerHost.swift) and the generated page to an iOS test target. Pass the bundled HTML to `WorkerHost` and wait for `isReady` before opening a document. The host sends source and commands as WebKit arguments and reports process loss through `launcherError`. The Swift host is a standalone device-test prototype and needs an Xcode build. [WebKit JavaScript arguments](https://developer.apple.com/documentation/webkit/wkwebview/callasyncjavascript(_:arguments:in:contentworld:))
+
 1. Verify ordered scripts, authorized API response delivery, and click-to-model updates on an iOS device.
 2. Use a controlled endpoint and device-side observations to verify that document code cannot contact the network, prompt for permissions, or reach another document's data. Cover the network-capable APIs available in the target WebKit versions, including worker imports and connections.
 3. Run a long-running evaluation and a bounded memory-pressure test. Verify that Unity remains responsive, a neighboring document continues to work or recovers predictably, and the affected document can be disposed and reopened. Record termination and memory behavior on the supported devices.
