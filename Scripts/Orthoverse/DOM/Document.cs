@@ -45,39 +45,58 @@ namespace Orthoverse.DOM
             foreach(EntityBase node in roots){
                 node.gameObject.transform.SetParent(this.gameObject.transform,false);
             }
-            var bc = gameObject.AddComponent<BoxCollider>();
-            if(!boundsGiven){
-                bounds = new Bounds(this.transform.position,Vector3.zero);
-                recurseBounds(ref bounds, this.transform);
-            }
-            bc.center = bounds.center;
-            bc.size = bounds.size;
-            bc.isTrigger = true;
-            bc.enabled = true;
+            documentCollider = gameObject.AddComponent<BoxCollider>();
+            documentCollider.isTrigger = true;
+            resetBoxCollider();
         }
 
-        [MoonSharpHidden]
-        public void resetBoxCollider(){
-            var bc = gameObject.GetComponent<BoxCollider>();
-            if(!boundsGiven){
-                bounds = new Bounds(this.transform.position,Vector3.zero);
-                recurseBounds(ref bounds, this.transform);
-            }
-            bc.center = bounds.center;
-            bc.size = bounds.size;
-            bc.isTrigger = true;
-            bc.enabled = true;
-        }
+        private BoxCollider documentCollider;
 
         [MoonSharpHidden]
-        private void recurseBounds(ref Bounds bounds, Transform parent){
-            int count = parent.childCount;
-            for(int i= 0; i < count; i++){
-                recurseBounds(ref bounds, parent.GetChild(i));
+        public void resetBoxCollider()
+        {
+            bool hasBounds = boundsGiven;
+            if (!boundsGiven)
+            {
+                bounds = default;
+                CollectBounds(transform, Matrix4x4.identity, ref bounds, ref hasBounds);
             }
-            var renderer = parent.gameObject.GetComponent<Renderer>();
-            if(renderer != null){
-                bounds.Encapsulate(renderer.bounds);
+
+            documentCollider.center = bounds.center;
+            documentCollider.size = bounds.size;
+            documentCollider.enabled = hasBounds;
+        }
+
+        private static void CollectBounds(
+            Transform node, Matrix4x4 toDocument, ref Bounds result, ref bool hasBounds)
+        {
+            if (node.TryGetComponent<Renderer>(out var renderer))
+            {
+                var local = renderer.localBounds;
+                var min = local.min;
+                var max = local.max;
+                for (int corner = 0; corner < 8; corner++)
+                {
+                    var point = toDocument.MultiplyPoint3x4(new Vector3(
+                        (corner & 1) == 0 ? min.x : max.x,
+                        (corner & 2) == 0 ? min.y : max.y,
+                        (corner & 4) == 0 ? min.z : max.z));
+                    if (hasBounds)
+                        result.Encapsulate(point);
+                    else
+                    {
+                        result = new Bounds(point, Vector3.zero);
+                        hasBounds = true;
+                    }
+                }
+            }
+
+            for (int i = 0; i < node.childCount; i++)
+            {
+                var child = node.GetChild(i);
+                var childToDocument = toDocument *
+                    Matrix4x4.TRS(child.localPosition, child.localRotation, child.localScale);
+                CollectBounds(child, childToDocument, ref result, ref hasBounds);
             }
         }
 

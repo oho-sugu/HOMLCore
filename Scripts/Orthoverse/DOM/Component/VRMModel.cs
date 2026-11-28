@@ -49,6 +49,7 @@ namespace Orthoverse.DOM.Component
 
             instance.transform.SetParent(entity.transform, false);
             instance.ShowMeshes();
+            entity.rootDocument.resetBoxCollider();
         }
     }
 }
