@@ -177,10 +177,6 @@ namespace Orthoverse
                     await LoadTexture(doc, uri, token);
             }
 
-            foreach (var script in markup.LuaScripts){
-                doc.addScript(script);
-            }
-
             token.ThrowIfCancellationRequested();
             parseRecurse(markup.Roots, doc, doc.transform);
             doc.Initialize();

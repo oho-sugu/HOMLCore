@@ -91,7 +91,7 @@ public interface IHomlNavigationHandler
 
 ## テスト実行
 
-Unity ホストプロジェクトの `Packages/manifest.json` にローカルの HOMLCore とホスト依存パッケージを設定し、`testables` に `com.ohoooo.homlcore` を追加する。ホストには既存の MoonSharp、UniTask、UniVRM、TextMeshPro のアセンブリを用意する。Edit Mode スイートには実際に Play Mode に入るケースが含まれ、404 のテストはテスト内で起動するループバック HTTP サーバーを使う。
+Unity ホストプロジェクトの `Packages/manifest.json` にローカルの HOMLCore とホスト依存パッケージを設定し、`testables` に `com.ohoooo.homlcore` を追加する。ホストには既存の UniTask、UniVRM／UniGLTF、TextMeshPro のアセンブリを用意する。Edit Mode スイートには実際に Play Mode に入るケースが含まれ、404 のテストはテスト内で起動するループバック HTTP サーバーを使う。
 
 ```text
 Unity.exe -batchmode -nographics -projectPath <host-project> -runTests -testPlatform EditMode -testResults <results.xml> -logFile <editor.log>

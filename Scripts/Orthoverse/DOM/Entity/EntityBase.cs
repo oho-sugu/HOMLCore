@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using UnityEngine;
 using System.Text.RegularExpressions;
 
-using MoonSharp.Interpreter;
 
 using Orthoverse.DOM.Entity;
 using Orthoverse.DOM.Component;
@@ -15,7 +14,6 @@ namespace Orthoverse.DOM.Entity
     public delegate void OnOut();
     public delegate void OnStart(EntityBase e);
 
-    [MoonSharpUserData]
     public class EntityBase : MonoBehaviour
     {
         protected Dictionary<string,ComponentAttribute> attrAlias;

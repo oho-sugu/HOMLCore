@@ -5,8 +5,6 @@ using UnityEngine;
 using System;
 using Unity.Profiling;
 
-using MoonSharp.Interpreter;
-using MoonSharp.Interpreter.Interop;
 
 using Orthoverse.DOM.Entity;
 
@@ -15,15 +13,11 @@ namespace Orthoverse.DOM
     public delegate void OnClick();
     public delegate void OnOver();
     public delegate void OnOut();
-    [MoonSharpUserData]
     public class Document : MonoBehaviour
     {
         private static readonly ProfilerMarker BoundsMarker = new ProfilerMarker("HOML.Document.CollectBounds");
-        // private script
         public string title;
         public Uri uri;
-        private string script;
-        private LegacyLuaRuntime luaRuntime;
         private IReadOnlyList<string> javaScriptSource = Array.Empty<string>();
         private IHomlJavaScriptRuntime javaScriptRuntime;
         private Func<string, bool> allowPositionChange;
@@ -72,7 +66,6 @@ namespace Orthoverse.DOM
 
         public DocumentManager dm;
 
-        [MoonSharpHidden]
         public void init(EntityBase[] roots, string original)
         {
             foreach(EntityBase node in roots){
@@ -91,7 +84,6 @@ namespace Orthoverse.DOM
 
         private BoxCollider documentCollider;
 
-        [MoonSharpHidden]
         public void resetBoxCollider()
         {
             boundsNeedRefresh = false;
@@ -111,7 +103,6 @@ namespace Orthoverse.DOM
 
         /// <summary>Queues a refresh of the document's computed bounds after host-side geometry changes.</summary>
         /// <remarks>Call on the Unity main thread. Repeated requests are coalesced. Explicit HOML bounds take precedence.</remarks>
-        [MoonSharpHidden]
         public void InvalidateBounds()
         {
             if (disposed || boundsGiven || documentCollider == null || boundsNeedRefresh)
@@ -154,12 +145,6 @@ namespace Orthoverse.DOM
             }
         }
 
-        [MoonSharpHidden]
-        internal void addScript(string str){
-            script = script == null ? str : script + "\n" + str;
-        }
-
-        [MoonSharpHidden]
         public void addIDList(string id, EntityBase entity){
             EntityByID.Add(id,entity);
             if (entity != null)
@@ -172,22 +157,11 @@ namespace Orthoverse.DOM
             return e;
         }
 
-        /// <summary>Enables legacy Lua for a document whose source the host trusts.</summary>
-        [MoonSharpHidden]
-        public void EnableTrustedLua()
-        {
-            if (disposed || string.IsNullOrEmpty(script))
-                return;
-            luaRuntime ??= new LegacyLuaRuntime(this, script);
-            RefreshScheduledWork();
-        }
-
         internal void SetJavaScriptSource(IReadOnlyList<string> scripts) => javaScriptSource = scripts;
 
         public bool HasJavaScript => javaScriptSource.Count > 0;
 
         /// <summary>Queues a host-selected click on an active entity for onClick(entityId).</summary>
-        [MoonSharpHidden]
         public bool TryQueueJavaScriptClick(string entityId) => TryQueueJavaScriptClick(entityId, null);
 
         internal bool TryQueueJavaScriptClick(string entityId, Func<bool> authorizeDelivery)
@@ -209,7 +183,6 @@ namespace Orthoverse.DOM
         /// API calls require registration and are checked against the optional API policy on dispatch.
         /// With an API policy, the runtime must support rechecking authorization before delivery.
         /// A positive API timeout cancels waiting and signals the operation on the Unity player loop.</remarks>
-        [MoonSharpHidden]
         public void AttachJavaScriptRuntime(IHomlJavaScriptRuntime runtime,
             Func<string, bool> authorizePosition = null,
             IReadOnlyDictionary<string, HomlApiOperation> operations = null,
@@ -412,8 +385,7 @@ namespace Orthoverse.DOM
         }
 
 
-        /// <summary>Pauses or throttles scheduled script callbacks. Legacy Lua input callbacks are dispatched separately.</summary>
-        [MoonSharpHidden]
+        /// <summary>Pauses or throttles scheduled script callbacks.</summary>
         public void SetScriptSchedule(bool paused, double updateIntervalSeconds = 0)
         {
             if (updateIntervalSeconds < 0 || double.IsNaN(updateIntervalSeconds) ||
@@ -443,11 +415,9 @@ namespace Orthoverse.DOM
             DocumentUpdateScheduler.ScriptBudget != 0;
 
         /// <summary>Reports suspension due to local policy, proximity, global suspension, or an inactive document.</summary>
-        [MoonSharpHidden]
         public bool IsScriptUpdateSuspended => !CanRunScripts;
 
         /// <summary>The minimum interval in seconds between eligible scheduled script updates.</summary>
-        [MoonSharpHidden]
         public double EffectiveUpdateInterval => Math.Max(scriptUpdateInterval, proximityUpdateInterval);
 
         private void UpdateSchedule(bool previousPause, double previousInterval)
@@ -481,7 +451,7 @@ namespace Orthoverse.DOM
             }
         }
 
-        private bool HasScheduledScript => !ScriptsArePaused && (luaRuntime != null || javaScriptRuntime != null);
+        private bool HasScheduledScript => !ScriptsArePaused && javaScriptRuntime != null;
 
         private void RefreshScheduledWork()
         {
@@ -516,24 +486,12 @@ namespace Orthoverse.DOM
                 return false;
 
             nextScriptUpdate = now + EffectiveUpdateInterval;
-            try
-            {
-                luaRuntime?.Tick();
-            }
-            catch (Exception error)
-            {
-                Debug.LogException(error, this);
-                luaRuntime = null;
-            }
-
-            if (CanRunScripts)
-                TickJavaScript();
+            TickJavaScript();
             if (!HasScheduledScript && !boundsNeedRefresh)
                 DocumentUpdateScheduler.Unregister(this);
             return true;
         }
 
-        [MoonSharpHidden]
         public void Dispose(){
             if (this != null && !disposed)
             {
@@ -541,7 +499,6 @@ namespace Orthoverse.DOM
                 EndSelectionLifetime();
                 DocumentUpdateScheduler.Unregister(this);
                 gameObject.SetActive(false);
-                luaRuntime = null;
                 ReleaseJavaScript();
                 ReleaseAssets();
                 DestroyOwnedObject(gameObject);
@@ -589,15 +546,12 @@ namespace Orthoverse.DOM
                 DestroyImmediate(asset);
         }
 
-        [MoonSharpHidden]
         public void OnClickHandler(){
             event_click?.Invoke();
         }
-        [MoonSharpHidden]
         public void OnOverHandler(){
             event_over?.Invoke();
         }
-        [MoonSharpHidden]
         public void OnOutHandler(){
             event_out?.Invoke();
         }
@@ -606,40 +560,6 @@ namespace Orthoverse.DOM
             gameObject.SetActive(b);
             if (!b)
                 EndSelectionLifetime();
-        }
-    }
-
-    internal sealed class LegacyLuaRuntime
-    {
-        private readonly Document document;
-        private readonly string source;
-        private Script context;
-        private DynValue update;
-
-        public LegacyLuaRuntime(Document document, string source)
-        {
-            this.document = document;
-            this.source = source;
-        }
-
-        public void Tick()
-        {
-            if (context == null)
-            {
-                context = new Script();
-                UserData.RegistrationPolicy = InteropRegistrationPolicy.Automatic;
-                context.Globals["document"] = document;
-                if (!string.IsNullOrEmpty(source))
-                    context.DoString(source);
-
-                var start = context.Globals.Get("start");
-                if (start.Type == DataType.Function)
-                    context.Call(start);
-                update = context.Globals.Get("update");
-            }
-
-            if (update.Type == DataType.Function)
-                context.Call(update);
         }
     }
 }

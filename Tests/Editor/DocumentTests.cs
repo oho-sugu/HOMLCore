@@ -73,6 +73,23 @@ namespace Orthoverse.Tests
         }
 
         [Test]
+        public void LuaScriptTagsAreIgnored()
+        {
+            var document = Parser.getInstance().parse(new Uri("https://example.org/legacy.homl"),
+                "<script type='text/lua'>function start() end</script><a-entity id='content'></a-entity>")
+                .GetAwaiter().GetResult();
+            try
+            {
+                Assert.That(document.HasJavaScript, Is.False);
+                Assert.That(document.GetEntityByID("content"), Is.Not.Null);
+            }
+            finally
+            {
+                document.Dispose();
+            }
+        }
+
+        [Test]
         public void HostClicksQueueOnceForKnownEntitiesAndRespectPause()
         {
             var document = Parser.getInstance().parse(new Uri("https://example.org/click.homl"),
