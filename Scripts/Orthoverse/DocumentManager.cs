@@ -42,6 +42,77 @@ namespace Orthoverse
 
         public DocumentPlacement ResolvePlacement { get; set; }
         public HomlResourceProvider ResourceProvider { get; set; }
+        public IHomlNavigationHandler NavigationHandler { get; set; }
+        public LinkPolicy NavigationPolicy { get; set; } = LinkPolicy.Standalone;
+        public event Action<HomlLinkRequest, LinkOutcome> NavigationCompleted;
+
+        internal void SelectLink(EntityBase entity, string href, string target)
+        {
+            var source = entity.rootDocument;
+            var container = source.GetComponentInParent<Container>();
+            if (!IsCurrentLinkSource(entity, source, container) || source.uri?.IsAbsoluteUri != true)
+                return;
+
+            var request = new HomlLinkRequest(source, entity.DocumentId, href, target);
+            ObserveNavigation(entity, container, request).Forget();
+        }
+
+        private bool IsCurrentLinkSource(EntityBase entity, Document source, Container container) =>
+            this != null && entity != null && entity.isActiveAndEnabled && entity.rootDocument == source &&
+            source != null && !source.IsDisposed && source.isActiveAndEnabled && source.dm == this &&
+            container != null && source.transform.parent == container.transform &&
+            container.transform.parent == transform && container.GetCurrent() == source;
+
+        private async UniTask ObserveNavigation(EntityBase entity, Container container, HomlLinkRequest request)
+        {
+            LinkOutcome outcome;
+            try
+            {
+                var source = request.SourceDocument;
+                var standalone = NavigationPolicy == LinkPolicy.Standalone;
+                using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(
+                    source.SelectionLifetime, destroyCancellationToken);
+                var token = lifetime.Token;
+                var handler = NavigationHandler;
+                outcome = handler != null ? await handler.NavigateAsync(request, token) : LinkOutcome.UseDefault;
+                await UniTask.SwitchToMainThread();
+
+                if (outcome == LinkOutcome.UseDefault)
+                {
+                    if (!standalone || NavigationPolicy != LinkPolicy.Standalone)
+                        outcome = LinkOutcome.Denied;
+                    else if (token.IsCancellationRequested || !IsCurrentLinkSource(entity, source, container))
+                        outcome = LinkOutcome.Cancelled;
+                    else
+                    {
+                        var mode = request.RawTarget == null || request.RawTarget == "_blank"
+                            ? OpenMode.blank : OpenMode.self;
+                        await OpenAsync(source, request.RawHref, mode, cancellationToken: token);
+                        outcome = LinkOutcome.Handled;
+                    }
+                }
+                else if (!Enum.IsDefined(typeof(LinkOutcome), outcome))
+                    outcome = LinkOutcome.Failed;
+            }
+            catch (OperationCanceledException)
+            {
+                outcome = LinkOutcome.Cancelled;
+            }
+            catch (Exception)
+            {
+                outcome = LinkOutcome.Failed;
+            }
+
+            await UniTask.SwitchToMainThread();
+            if (this == null || NavigationCompleted == null)
+                return;
+
+            foreach (Action<HomlLinkRequest, LinkOutcome> subscriber in NavigationCompleted.GetInvocationList())
+            {
+                try { subscriber(request, outcome); }
+                catch (Exception) { Debug.LogWarning("A HOML navigation subscriber failed."); }
+            }
+        }
 
         /// <summary>Maximum documents that may advance scripts per frame across all managers.</summary>
         /// <remarks>Zero suspends scheduled scripts across all managers until a positive limit is restored.</remarks>
@@ -152,7 +223,6 @@ namespace Orthoverse
                     if (errorPrefab == null)
                         throw;
 
-                    Debug.LogException(error);
                     markup = "";
                 }
             }

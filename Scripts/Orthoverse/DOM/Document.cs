@@ -34,6 +34,11 @@ namespace Orthoverse.DOM
         private bool javaScriptStarted;
         private bool boundsNeedRefresh;
         private bool disposed;
+        private CancellationTokenSource selectionLifetime;
+
+        internal bool IsDisposed => disposed;
+        internal CancellationToken SelectionLifetime =>
+            (selectionLifetime ??= new CancellationTokenSource()).Token;
         private bool scriptsPaused;
         private double scriptUpdateInterval;
         private bool proximityPaused;
@@ -443,7 +448,25 @@ namespace Orthoverse.DOM
 
 
         private void OnEnable() => RefreshScheduledWork();
-        private void OnDisable() => DocumentUpdateScheduler.Unregister(this);
+        private void OnDisable()
+        {
+            DocumentUpdateScheduler.Unregister(this);
+            EndSelectionLifetime();
+        }
+
+        private void EndSelectionLifetime()
+        {
+            var lifetime = selectionLifetime;
+            selectionLifetime = null;
+            if (lifetime == null)
+                return;
+
+            using (lifetime)
+            {
+                try { lifetime.Cancel(); }
+                catch (AggregateException) { Debug.LogWarning("A HOML link cancellation callback failed."); }
+            }
+        }
 
         private bool HasScheduledScript => !ScriptsArePaused && (luaRuntime != null || javaScriptRuntime != null);
 
@@ -502,6 +525,7 @@ namespace Orthoverse.DOM
             if (this != null && !disposed)
             {
                 disposed = true;
+                EndSelectionLifetime();
                 DocumentUpdateScheduler.Unregister(this);
                 gameObject.SetActive(false);
                 luaRuntime = null;
@@ -513,6 +537,7 @@ namespace Orthoverse.DOM
         private void OnDestroy()
         {
             disposed = true;
+            EndSelectionLifetime();
             DocumentUpdateScheduler.Unregister(this);
             ReleaseJavaScript();
             ReleaseAssets();
@@ -566,6 +591,8 @@ namespace Orthoverse.DOM
 
         public void SetActive(bool b){
             gameObject.SetActive(b);
+            if (!b)
+                EndSelectionLifetime();
         }
     }
 

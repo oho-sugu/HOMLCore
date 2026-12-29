@@ -11,7 +11,8 @@ namespace Orthoverse.DOM.Component
     {
         private static string _name = "link";
 
-        private string href,title,target;
+        internal string RawHref { get; private set; }
+        internal string RawTarget { get; private set; }
 
         public override void initialize()
         {
@@ -32,37 +33,20 @@ namespace Orthoverse.DOM.Component
 
         public override void Construct(EntityBase e)
         {
-            href = attrDic.TryGetValue("href", out href) ? href : "";
-            title = attrDic.TryGetValue("title", out title) ? title : "";
-            target = attrDic.TryGetValue("target", out target) ? target : "_blank";
-
-            href = href.Trim();
-
-            e.event_click += linkAction;
+            RawHref = attrDic.TryGetValue("href", out var href) ? href : "";
+            RawTarget = attrDic.TryGetValue("target", out var target) ? target : null;
+            e.SelectionLink = this;
             e.event_start += linkStart;
         }
 
-        public void linkAction(){
-            OpenMode mode;
-            switch(target){
-                case "_blank":
-                    mode = OpenMode.blank;
-                    break;
-                case "_self":
-                    mode = OpenMode.self;
-                    break;
-                default:
-                    mode = OpenMode.self;
-                    break;
-            }
-            Debug.Log(href);
-            this.parent.rootDocument.dm.open(this.parent.rootDocument,href,mode, null);
-        }
+        public void linkAction() => parent?.OnClickHandler();
 
         public void linkStart(EntityBase e){
             var c = e.gameObject.GetComponent<Collider>();
-            c.enabled = true;
-            this.parent.rootDocument.dm._postLinkAction?.Invoke(e);
+            if (c != null)
+                c.enabled = true;
+            if (e.rootDocument != null && e.rootDocument.dm != null)
+                e.rootDocument.dm._postLinkAction?.Invoke(e);
         }
     }
 
