@@ -1,5 +1,7 @@
 # HOMLCore 刷新の変更まとめ
 
+DocumentManager のリンク処理と文書の準備・確定を分けた後続改修については、[HOML 文書のリンク遷移](navigation.md)を参照。
+
 作業ブランチ `modernization/homl-runtime` で Codex が実施した変更を、実装前の `f5d829a` から実装の区切りである `978d6f9` までの差分を基に整理した。対象は Unity ホスト上で HOML 文書を読み込み、空間に配置し、ユーザー入力や外部データで動かすための基盤。
 
 ## 文書の読み込み・配置・破棄
@@ -11,7 +13,7 @@
 
 ## JavaScript とホスト権限
 
-- **文書ごとのランタイムを導入。** ホストが文書に JavaScript ランタイムを接続し、`start`、`update`、`onClick` を処理する。Lua はホストが明示的に許可した場合に利用できる。`a895fef`、`e4b358a`、`4a8e5db`
+- **文書ごとのランタイムを導入。** ホストが文書に JavaScript ランタイムを接続し、`start`、`update`、`onClick` を処理する。後続改修で Lua 互換を終了し、`EnableTrustedLua()` と MoonSharp への依存を削除した。Lua を含む既存文書は表示できるが、`<script type="text/lua">` は実行されない。スクリプトの移行先はホストが許可した JavaScript ランタイム。`a895fef`、`4a8e5db`
 - **外部 API とシーン変更を仲介。** スクリプトは `homl.callApi` でホストに登録された操作を要求する。ホストは要求時と非同期処理後の応答配送時に権限を確認できる。位置・表示状態の変更も対象エンティティごとの許可に従う。文書破棄時の待機キャンセル、API 待機時間の制限、ブリッジの UTF-8 バイト上限も追加した。`5b78cbd`、`8ffe537`、`87047f9`、`673fda1`、`707b81a`
 - **Android。** AndroidX JavaScriptEngine を使い、文書ごとに分離された実行環境を作る。Unity ホストと共通のメッセージ形式で API 応答やシーン変更をやり取りする。`53680d9`、`5826517`
 - **iOS。** 信頼済みスクリプト向けの JavaScriptCore と、外部コンテンツの分離実行に向けた WebKit Worker の試作を用意した。後者はアプリ同梱ページ、文書ごとの Worker、専用メッセージポート、実行期限と終了処理を備える。Unity サンプルから明示的に有効化できる。`fb1e01c`、`ee15272`、`349c69d`、`902d826`。[iOS の設計と検証手順](ios-script-isolation.md)

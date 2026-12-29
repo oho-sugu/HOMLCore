@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using UnityEngine;
 using System.Text.RegularExpressions;
 
-using MoonSharp.Interpreter;
 
 using Orthoverse.DOM.Entity;
 using Orthoverse.DOM.Component;
@@ -15,7 +14,6 @@ namespace Orthoverse.DOM.Entity
     public delegate void OnOut();
     public delegate void OnStart(EntityBase e);
 
-    [MoonSharpUserData]
     public class EntityBase : MonoBehaviour
     {
         protected Dictionary<string,ComponentAttribute> attrAlias;
@@ -24,6 +22,7 @@ namespace Orthoverse.DOM.Entity
 
         public Document rootDocument;
         internal string DocumentId { get; set; }
+        internal Link SelectionLink { get; set; }
 
         public OnClick event_click;
         public OnOver event_over;
@@ -115,8 +114,22 @@ namespace Orthoverse.DOM.Entity
             children.Add(child);
         }
 
-        public void OnClickHandler(){
+        public void OnClickHandler() => Select();
+
+        internal bool Select()
+        {
+            if (!isActiveAndEnabled)
+                return true;
+            if (SelectionLink != null && rootDocument != null && rootDocument.dm != null)
+            {
+                var manager = rootDocument.dm;
+                var consumed = manager.NavigationPolicy != LinkPolicy.Standalone;
+                manager.SelectLink(this, SelectionLink.RawHref, SelectionLink.RawTarget);
+                if (consumed)
+                    return true;
+            }
             event_click?.Invoke();
+            return false;
         }
         public void OnOverHandler(){
             event_over?.Invoke();

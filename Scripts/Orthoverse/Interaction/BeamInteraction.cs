@@ -131,7 +131,8 @@ namespace Orthoverse.Interaction
         {
             if (target is EntityBase entity)
             {
-                entity.OnClickHandler();
+                if (entity.Select())
+                    return;
                 if (entity != null && entity.isActiveAndEnabled && entity.rootDocument != null &&
                     !string.IsNullOrEmpty(entity.DocumentId) && CanForwardClick(entity) &&
                     entity != null && entity.isActiveAndEnabled && entity.rootDocument != null)
