@@ -49,6 +49,7 @@ namespace Orthoverse
         public IHomlNavigationHandler NavigationHandler { get; set; }
         public LinkPolicy NavigationPolicy { get; set; } = LinkPolicy.Standalone;
         public event Action<HomlLinkRequest, LinkOutcome> NavigationCompleted;
+        public event Action<Document, JavaScriptFaultKind, Exception> JavaScriptFaulted;
 
         internal void SelectLink(EntityBase entity, string href, string target)
         {
@@ -64,6 +65,7 @@ namespace Orthoverse
         private bool IsCurrentLinkSource(EntityBase entity, Document source, Container container) =>
             this != null && entity != null && entity.isActiveAndEnabled && entity.rootDocument == source &&
             source != null && !source.IsDisposed && source.isActiveAndEnabled && source.dm == this &&
+            entity.transform.IsChildOf(source.transform) &&
             container != null && source.transform.parent == container.transform &&
             container.transform.parent == transform && container.GetCurrent() == source;
 
@@ -108,14 +110,8 @@ namespace Orthoverse
             }
 
             await UniTask.SwitchToMainThread();
-            if (this == null || NavigationCompleted == null)
-                return;
-
-            foreach (Action<HomlLinkRequest, LinkOutcome> subscriber in NavigationCompleted.GetInvocationList())
-            {
-                try { subscriber(request, outcome); }
-                catch (Exception) { Debug.LogWarning("A HOML navigation subscriber failed."); }
-            }
+            if (this != null && !destroyed)
+                Notify(NavigationCompleted, subscriber => subscriber(request, outcome));
         }
 
         /// <summary>Maximum documents that may advance scripts per frame across all managers.</summary>
@@ -141,17 +137,48 @@ namespace Orthoverse
         public int DefaultHistoryLimit = Container.DefaultHistoryLimit;
 
         private postInitDocument _postInitDocument;
+        public event postInitDocument DocumentInitialized
+        {
+            add => _postInitDocument += value;
+            remove => _postInitDocument -= value;
+        }
 
         public void setPostInitDocumentDelegate(postInitDocument _p){
             _postInitDocument += _p;
         }
         private postRenewDocument _postRenewDocument;
+        public event postRenewDocument DocumentRenewed
+        {
+            add => _postRenewDocument += value;
+            remove => _postRenewDocument -= value;
+        }
         public void setPostRenewDocumentDelegate(postRenewDocument _p){
             _postRenewDocument += _p;
         }
         public postLinkAction _postLinkAction;
+        public event postLinkAction LinkReady
+        {
+            add => _postLinkAction += value;
+            remove => _postLinkAction -= value;
+        }
         public void setPostLinkAction(postLinkAction _p){
             _postLinkAction += _p;
+        }
+
+        internal void NotifyLinkReady(EntityBase entity) => Notify(_postLinkAction, subscriber => subscriber(entity));
+
+        internal void NotifyJavaScriptFault(Document document, JavaScriptFaultKind kind, Exception error) =>
+            Notify(JavaScriptFaulted, subscriber => subscriber(document, kind, error));
+
+        private static void Notify<T>(T subscribers, Action<T> invoke) where T : Delegate
+        {
+            if (subscribers == null)
+                return;
+            foreach (T subscriber in subscribers.GetInvocationList())
+            {
+                try { invoke(subscriber); }
+                catch (Exception) { Debug.LogWarning("A HOML notification subscriber failed."); }
+            }
         }
 
         void Start(){
@@ -170,7 +197,11 @@ namespace Orthoverse
 
         public void open(Document source, string address, OpenMode mode, object parameter)
         {
-            OpenAsync(source, address, mode, parameter).Forget(Debug.LogException);
+            OpenAsync(source, address, mode, parameter).Forget(error =>
+            {
+                if (!(error is OperationCanceledException))
+                    Debug.LogWarning("A HOML document could not be opened.");
+            });
         }
 
         public async UniTask<Container> OpenAsync(
@@ -242,7 +273,7 @@ namespace Orthoverse
                     {
                         markup = await resources.ReadMarkup(token);
                     }
-                    catch (UnityWebRequestException error) when (provider == null)
+                    catch (UnityWebRequestException error) when (NavigationPolicy == LinkPolicy.Standalone)
                     {
                         token.ThrowIfCancellationRequested();
                         errorPrefab = error.ResponseCode == 404 ? Cube404 : CubeError;
@@ -350,10 +381,10 @@ namespace Orthoverse
                 committing = false;
             }
 
-            if (created != null)
-                _postInitDocument?.Invoke(target, preparation.Parameter);
+            if (!ReferenceEquals(created, null))
+                Notify(_postInitDocument, subscriber => subscriber(target, preparation.Parameter));
             else
-                _postRenewDocument?.Invoke(target);
+                Notify(_postRenewDocument, subscriber => subscriber(target));
 
             return target;
         }
@@ -363,6 +394,12 @@ namespace Orthoverse
         private void OnDestroy()
         {
             destroyed = true;
+            NavigationHandler = null;
+            NavigationCompleted = null;
+            JavaScriptFaulted = null;
+            _postInitDocument = null;
+            _postRenewDocument = null;
+            _postLinkAction = null;
             foreach (var preparation in new List<PreparedDocument>(preparations))
                 preparation.Cancel();
         }

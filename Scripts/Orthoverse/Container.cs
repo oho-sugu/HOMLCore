@@ -27,8 +27,16 @@ namespace Orthoverse
                 EnsureMutable();
                 if (value < 1)
                     throw new ArgumentOutOfRangeException(nameof(value), "History must include the current document.");
-                historyLimit = value;
-                TrimHistory();
+                switching = true;
+                try
+                {
+                    historyLimit = value;
+                    TrimHistory();
+                }
+                finally
+                {
+                    switching = false;
+                }
             }
         }
 

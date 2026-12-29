@@ -46,7 +46,7 @@ namespace Orthoverse.DOM.Component
             if (c != null)
                 c.enabled = true;
             if (e.rootDocument != null && e.rootDocument.dm != null)
-                e.rootDocument.dm._postLinkAction?.Invoke(e);
+                e.rootDocument.dm.NotifyLinkReady(e);
         }
     }
 

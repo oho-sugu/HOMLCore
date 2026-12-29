@@ -192,11 +192,44 @@ namespace Orthoverse.Tests
                 return decision.Task;
             });
             var source = Open(Markup.Replace("../next.homl", "next.homl?token=fixture-secret")).GetCurrent();
-            source.GetEntityByID("door").OnClickHandler();
-            source.Dispose();
-            Assert.That(tokenSeen.IsCancellationRequested, Is.True);
+            var loggedSecrets = 0;
+            Application.LogCallback capture = (message, trace, _) =>
+            {
+                if (message.Contains("fixture-secret") || trace.Contains("fixture-secret"))
+                    loggedSecrets++;
+            };
+            Application.logMessageReceived += capture;
+            try
+            {
+                source.GetEntityByID("door").OnClickHandler();
+                source.Dispose();
+                Assert.That(tokenSeen.IsCancellationRequested, Is.True);
+                decision.TrySetResult(LinkOutcome.UseDefault);
+                Assert.That(outcome, Is.EqualTo(LinkOutcome.Cancelled));
+                Assert.That(reads, Is.Zero);
+                Assert.That(loggedSecrets, Is.Zero);
+            }
+            finally { Application.logMessageReceived -= capture; }
+        }
+
+        [Test]
+        public void N05_LateDefaultCannotOpenAfterSourceReturnsThroughHistory()
+        {
+            var decision = new UniTaskCompletionSource<LinkOutcome>();
+            manager.NavigationHandler = new Handler((_, _) => decision.Task);
+            LinkOutcome? outcome = null;
+            manager.NavigationCompleted += (_, result) => outcome = result;
+            var container = Open();
+            var first = container.GetCurrent();
+            first.GetEntityByID("door").OnClickHandler();
+            manager.OpenMarkupAsync("", BaseUri, first, OpenMode.self).GetAwaiter().GetResult();
+            container.prev();
+            Assert.That(container.GetCurrent(), Is.SameAs(first));
+
             decision.TrySetResult(LinkOutcome.UseDefault);
+
             Assert.That(outcome, Is.EqualTo(LinkOutcome.Cancelled));
+            Assert.That(container.GetCurrent(), Is.SameAs(first));
             Assert.That(reads, Is.Zero);
         }
 

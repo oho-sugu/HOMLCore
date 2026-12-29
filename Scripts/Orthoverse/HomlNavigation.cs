@@ -7,6 +7,7 @@ namespace Orthoverse
 {
     public enum LinkOutcome { Handled, Denied, Cancelled, Failed, UseDefault }
     public enum LinkPolicy { Standalone, HostRequired }
+    public enum JavaScriptFaultKind { Start, Update }
 
     public interface IHomlNavigationHandler
     {

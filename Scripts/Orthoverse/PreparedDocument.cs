@@ -60,8 +60,13 @@ namespace Orthoverse
                 state = State.Disposed;
                 throw new OperationCanceledException(Token);
             }
-            if (state != State.Pending || Document == null)
+            if (state != State.Pending)
                 throw new InvalidOperationException("This prepared document cannot be committed.");
+            if (Document == null)
+            {
+                Release(State.Disposed);
+                throw new InvalidOperationException("The prepared HOML document was destroyed.");
+            }
 
             state = State.Committing;
             try
@@ -80,8 +85,16 @@ namespace Orthoverse
 
         internal void Cancel()
         {
-            if (state == State.Pending)
-                Release(State.Cancelled);
+            if (state != State.Pending)
+                return;
+
+            state = State.Cancelled;
+            try { lifetime.Cancel(); }
+            catch (AggregateException) { Debug.LogWarning("A HOML preparation cancellation callback failed."); }
+            finally
+            {
+                Release(state);
+            }
         }
 
         public void Dispose()

@@ -44,8 +44,13 @@ namespace Orthoverse.Tests
             var abandonedDocument = abandoned.Document;
             var runtime = new Runtime();
             abandonedDocument.AttachJavaScriptRuntime(runtime);
+            var inputCalls = 0;
+            var entity = abandonedDocument.GetEntityByID("link");
+            entity.event_click += () => inputCalls++;
+            entity.OnClickHandler();
             Tick(abandonedDocument);
             Assert.That(runtime.Starts, Is.Zero);
+            Assert.That(inputCalls, Is.Zero);
             Assert.That(abandonedDocument.gameObject.activeSelf, Is.False);
             Assert.That(host.transform.childCount, Is.Zero);
             Assert.That(notifications, Is.Zero);
@@ -90,6 +95,56 @@ namespace Orthoverse.Tests
             Assert.That(document == null, Is.True);
             Assert.That(container.GetCurrent(), Is.SameAs(source));
             Assert.That(source.gameObject.activeSelf, Is.True);
+        }
+
+        [Test]
+        public void P02_CancellationDuringStagedActivationRollsBackBeforeOwnershipTransfer()
+        {
+            var container = Open();
+            var previous = container.GetCurrent();
+            using var cancel = new CancellationTokenSource();
+            using var prepared = Prepare(previous, cancel.Token);
+            var document = prepared.Document;
+            SetFailure(container, _ => cancel.Cancel());
+
+            Assert.Catch<OperationCanceledException>(() => prepared.Commit());
+
+            Assert.That(document == null, Is.True);
+            Assert.That(container.GetCurrent(), Is.SameAs(previous));
+            Assert.That(previous.gameObject.activeSelf, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator P02_WorkerThreadCancellationReleasesAnUncommittedDocument()
+        {
+            Object.DestroyImmediate(host);
+            yield return new EnterPlayMode();
+            var root = new GameObject("Preparation cancellation host");
+            try
+            {
+                var local = root.AddComponent<DocumentManager>();
+                local.ElementLayerString = "Default";
+                local.DocumentLayerString = "Ignore Raycast";
+                local.ResolvePlacement = (_, _, _, _) => new Pose(Vector3.zero, Quaternion.identity);
+                var container = local.OpenMarkupAsync(Markup, Address).GetAwaiter().GetResult();
+                var source = container.GetCurrent();
+                using var cancel = new CancellationTokenSource();
+                using var preparation = local.PrepareMarkupAsync(Markup, Address, source, OpenMode.self,
+                    cancellationToken: cancel.Token).GetAwaiter().GetResult();
+                var pending = preparation.Document;
+                var signal = Task.Run(cancel.Cancel);
+                var deadline = Time.realtimeSinceStartupAsDouble + 5;
+
+                while ((!signal.IsCompleted || pending != null) && Time.realtimeSinceStartupAsDouble < deadline)
+                    yield return null;
+
+                Assert.That(signal.Status, Is.EqualTo(TaskStatus.RanToCompletion));
+                Assert.That(pending == null, Is.True);
+                Assert.That(container.GetCurrent(), Is.SameAs(source));
+                Assert.That(source.gameObject.activeSelf, Is.True);
+            }
+            finally { Object.Destroy(root); }
+            yield return new ExitPlayMode();
         }
 
         [TestCase(true)]
@@ -241,8 +296,9 @@ namespace Orthoverse.Tests
         }
 
         [UnityTest]
-        public IEnumerator P06_Standalone404WithAndWithoutPrefab()
+        public IEnumerator P06_StandaloneHttpErrorsUseConfiguredPrefabs()
         {
+            Object.DestroyImmediate(host);
             yield return new EnterPlayMode();
             yield return UniTask.ToCoroutine(async () =>
             {
@@ -260,7 +316,7 @@ namespace Orthoverse.Tests
                     try
                     {
                         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-                        var reply = ReplyNotFound(listener);
+                        var reply = ReplyWithStatus(listener, "404 Not Found");
                         local.Cube404 = prefab;
                         var container = await local.OpenAsync(null, $"http://127.0.0.1:{port}/missing", OpenMode.blank,
                             cancellationToken: timeout.Token);
@@ -269,7 +325,7 @@ namespace Orthoverse.Tests
 
                         local.Cube404 = null;
                         var source = container.GetCurrent();
-                        reply = ReplyNotFound(listener);
+                        reply = ReplyWithStatus(listener, "404 Not Found");
                         try
                         {
                             await local.OpenAsync(source, "missing", OpenMode.self, cancellationToken: timeout.Token);
@@ -281,6 +337,12 @@ namespace Orthoverse.Tests
                         }
                         await reply;
                         Assert.That(container.GetCurrent(), Is.SameAs(source));
+
+                        local.CubeError = prefab;
+                        reply = ReplyWithStatus(listener, "500 Internal Server Error");
+                        await local.OpenAsync(source, "error", OpenMode.self, cancellationToken: timeout.Token);
+                        await reply;
+                        Assert.That(container.GetCurrent().transform.Find("Not found marker(Clone)"), Is.Not.Null);
                     }
                     finally { listener.Stop(); }
                 }
@@ -293,13 +355,13 @@ namespace Orthoverse.Tests
             yield return new ExitPlayMode();
         }
 
-        private static async Task ReplyNotFound(TcpListener listener)
+        private static async Task ReplyWithStatus(TcpListener listener, string status)
         {
             using var client = await listener.AcceptTcpClientAsync();
             using var stream = client.GetStream();
             var request = new byte[4096];
             await stream.ReadAsync(request, 0, request.Length);
-            var reply = Encoding.ASCII.GetBytes("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            var reply = Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
             await stream.WriteAsync(reply, 0, reply.Length);
         }
 

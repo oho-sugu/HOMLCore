@@ -1,5 +1,7 @@
 # HOMLCore 刷新の変更まとめ
 
+DocumentManager のリンク処理と文書の準備・確定を分けた後続改修については、[HOML 文書のリンク遷移](navigation.md)を参照。
+
 作業ブランチ `modernization/homl-runtime` で Codex が実施した変更を、実装前の `f5d829a` から実装の区切りである `978d6f9` までの差分を基に整理した。対象は Unity ホスト上で HOML 文書を読み込み、空間に配置し、ユーザー入力や外部データで動かすための基盤。
 
 ## 文書の読み込み・配置・破棄

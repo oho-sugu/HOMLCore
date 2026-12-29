@@ -249,6 +249,7 @@ namespace Orthoverse.DOM
             if (runtime == null)
                 return;
 
+            var faultKind = JavaScriptFaultKind.Start;
             try
             {
                 if (!javaScriptStarted)
@@ -267,13 +268,25 @@ namespace Orthoverse.DOM
                         runtime.Start(javaScriptSource, setPosition);
                 }
 
+                faultKind = JavaScriptFaultKind.Update;
                 if (javaScriptRuntime == runtime && CanRunScripts)
                     runtime.Tick();
             }
+            catch (OperationCanceledException)
+            {
+                if (javaScriptRuntime == runtime)
+                    ReleaseJavaScript();
+            }
             catch (Exception error)
             {
-                Debug.LogException(error, this);
-                ReleaseJavaScript();
+                if (javaScriptRuntime == runtime)
+                    ReleaseJavaScript();
+                if (!disposed)
+                {
+                    Debug.LogWarning($"HOML JavaScript runtime failed during {faultKind}.", this);
+                    if (dm != null)
+                        dm.NotifyJavaScriptFault(this, faultKind, error);
+                }
             }
         }
 

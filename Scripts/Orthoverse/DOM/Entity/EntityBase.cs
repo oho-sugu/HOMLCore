@@ -120,6 +120,8 @@ namespace Orthoverse.DOM.Entity
 
         internal bool Select()
         {
+            if (!isActiveAndEnabled)
+                return true;
             if (SelectionLink != null && rootDocument != null && rootDocument.dm != null)
             {
                 var manager = rootDocument.dm;
