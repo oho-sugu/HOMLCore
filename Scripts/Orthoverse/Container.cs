@@ -1,5 +1,4 @@
-﻿using System.Collections;
-using System.Collections.ObjectModel;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -9,50 +8,107 @@ namespace Orthoverse
 {
     public class Container : MonoBehaviour
     {
-        private LinkedList<Document> documents;
+        private readonly LinkedList<Document> documents = new LinkedList<Document>();
 
         private LinkedListNode<Document> current;
-        private const int MAX_COUNT = 10;
+        internal const int DefaultHistoryLimit = 10;
+        private int historyLimit = DefaultHistoryLimit;
+        private long generation;
+        private bool switching;
+        internal bool IsDisposed { get; private set; }
+        internal Action<Document> AfterStagedActivation { get; set; }
 
-        public void Awake(){
-            documents = new LinkedList<Document>();
-        }
-
-        private void RemoveAfter(LinkedListNode<Document> kokokara){
-            if(kokokara.Next != null){
-                RemoveAfter(kokokara.Next);
-            }
-
-            var d = kokokara.Value;
-            kokokara.List.Remove(d);
-            d.Dispose();
-
-            return;
-        }
-
-        public void Add(Document d){
-            if(current != null){
-                current.Value.SetActive(false);
-                if(current.Next == null){
-                    documents.AddLast(d);
-                    current = documents.Last;
-                    current.Value.SetActive(true);
-                } else {
-                    documents.AddAfter(current, d);
-                    current = current.Next;
-                    current.Value.SetActive(true);
-                    RemoveAfter(current.Next);
+        /// <summary>Maximum live documents in this container, including the current document.</summary>
+        public int HistoryLimit
+        {
+            get => historyLimit;
+            set
+            {
+                EnsureMutable();
+                if (value < 1)
+                    throw new ArgumentOutOfRangeException(nameof(value), "History must include the current document.");
+                switching = true;
+                try
+                {
+                    historyLimit = value;
+                    TrimHistory();
                 }
-            } else {
-                documents.AddLast(d);
-                current = documents.Last;
-                current.Value.SetActive(true);
+                finally
+                {
+                    switching = false;
+                }
             }
+        }
 
-            if(documents.Count > MAX_COUNT){
-                var f = documents.First.Value;
-                documents.RemoveFirst();
-                f.Dispose();
+        private void RemoveDocument(LinkedListNode<Document> node)
+        {
+            documents.Remove(node);
+            Cleanup(() => node.Value.Dispose());
+        }
+
+        private void TrimHistory()
+        {
+            while (documents.Count > historyLimit)
+                RemoveDocument(documents.First == current ? documents.Last : documents.First);
+        }
+
+        internal long BeginReplacement(Document source)
+        {
+            EnsureMutable();
+            if (GetCurrent() != source)
+                throw new OperationCanceledException("The source document is no longer current.");
+            return ++generation;
+        }
+
+        internal bool CanReplace(Document source, long expectedGeneration) =>
+            !IsDisposed && generation == expectedGeneration && GetCurrent() == source;
+
+        public void Add(Document d) => Add(d, null, null);
+
+        internal void Add(Document document, Action validate, Action transferOwnership)
+        {
+            EnsureMutable();
+            if (document == null || document.IsDisposed)
+                throw new ArgumentException("A live document is required.", nameof(document));
+            for (var node = documents.First; node != null; node = node.Next)
+                if (node.Value == document)
+                    throw new InvalidOperationException("This container already owns the document.");
+
+            switching = true;
+            var previous = current;
+            try
+            {
+                var staged = previous == null ? documents.AddFirst(document) : documents.AddAfter(previous, document);
+                try
+                {
+                    Activate(document);
+                    AfterStagedActivation?.Invoke(document);
+                    validate?.Invoke();
+                    if (this == null || IsDisposed || document == null || document.IsDisposed ||
+                        !document.gameObject.activeSelf)
+                        throw new OperationCanceledException("The staged navigation is no longer active.");
+                }
+                catch
+                {
+                    if (staged.List != null)
+                        documents.Remove(staged);
+                    if (document != null && !document.IsDisposed)
+                        Cleanup(() => document.SetActive(false));
+                    throw;
+                }
+
+                current = staged;
+                generation++;
+                transferOwnership?.Invoke();
+                if (previous != null)
+                    Cleanup(() => previous.Value.SetActive(false));
+                while (staged.Next != null)
+                    RemoveDocument(staged.Next);
+                TrimHistory();
+            }
+            finally
+            {
+                switching = false;
             }
         }
 
@@ -70,18 +126,63 @@ namespace Orthoverse
             return false;
         }
         public void next(){
-            if(hasNext()){
-                current.Value.SetActive(false);
-                current = current.Next;
-                current.Value.SetActive(true);
-            }
+            EnsureMutable();
+            if (hasNext())
+                MoveCurrent(current.Next);
         }
         public void prev(){
-            if(hasPrev()){
+            EnsureMutable();
+            if (hasPrev())
+                MoveCurrent(current.Previous);
+        }
+
+        private void MoveCurrent(LinkedListNode<Document> next)
+        {
+            switching = true;
+            try
+            {
                 current.Value.SetActive(false);
-                current = current.Previous;
-                current.Value.SetActive(true);
+                current = next;
+                generation++;
+                Activate(next.Value);
             }
+            finally
+            {
+                switching = false;
+            }
+        }
+
+        private static void Cleanup(Action action)
+        {
+            try { action(); }
+            catch (Exception) { Debug.LogWarning("A HOML history cleanup callback failed."); }
+        }
+
+        private void EnsureMutable()
+        {
+            if (IsDisposed || switching)
+                throw new InvalidOperationException("The container is disposed or switching documents.");
+        }
+
+        private void Activate(Document document)
+        {
+            RefreshProximity(document);
+            document.SetActive(true);
+        }
+
+        private void OnTransformParentChanged() => RefreshProximity(GetCurrent());
+
+        private void RefreshProximity(Document document)
+        {
+            if (document == null)
+                return;
+
+            var parent = transform.parent;
+            if (parent != null && parent.TryGetComponent<DocumentProximityController>(out var controller) &&
+                controller.TryApplyPolicy(document))
+                return;
+
+            document.SetProximityScriptSchedule(false, 0);
         }
 
         public Document GetCurrent(){
@@ -89,11 +190,27 @@ namespace Orthoverse
             return null;
         }
 
-        public void Dispose(){
-            foreach(Document d in documents){
-                d.Dispose();
-            }
-            Destroy(gameObject);
+        public void Dispose()
+        {
+            if (IsDisposed)
+                return;
+            EnsureMutable();
+            IsDisposed = true;
+            current = null;
+            while (documents.First != null)
+                RemoveDocument(documents.First);
+            if (Application.isPlaying)
+                Destroy(gameObject);
+            else
+                DestroyImmediate(gameObject);
+        }
+
+        private void OnDestroy()
+        {
+            IsDisposed = true;
+            current = null;
+            documents.Clear();
+            AfterStagedActivation = null;
         }
     }
 }

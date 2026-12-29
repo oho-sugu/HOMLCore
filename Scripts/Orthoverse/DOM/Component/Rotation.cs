@@ -46,15 +46,15 @@ namespace Orthoverse.DOM.Component
         public override void Set(string key, string value){
             switch(key){
                 case "x":
-                    rotation.x = float.Parse(value);
+                    rotation.x = ParseUtil.ParseNumber(value);
                     parent.gameObject.transform.localRotation = Quaternion.Euler(rotation);
                     break;
                 case "y":
-                    rotation.y = float.Parse(value);
+                    rotation.y = ParseUtil.ParseNumber(value);
                     parent.gameObject.transform.localRotation = Quaternion.Euler(rotation);
                     break;
                 case "z":
-                    rotation.z = float.Parse(value);
+                    rotation.z = ParseUtil.ParseNumber(value);
                     parent.gameObject.transform.localRotation = Quaternion.Euler(rotation);
                     break;
                 default:

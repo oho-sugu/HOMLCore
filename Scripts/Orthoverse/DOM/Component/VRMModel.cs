@@ -1,43 +1,26 @@
-﻿using System.Collections;
-using System.Collections.Generic;
+using System.Threading;
+using Cysharp.Threading.Tasks;
+using UniGLTF;
+using UniVRM10;
 using UnityEngine;
-
-using Orthoverse.DOM.Entity;
-using VRM;
 
 namespace Orthoverse.DOM.Component
 {
-    public class VRMModel : ComponentBase
+    public sealed class VRMModel : GltfModel
     {
-        private static string _name = "vrm-model";
+        public override void initialize() => name = "vrm-model";
 
-        public override void initialize(){
-            this.name = _name;
+        public override ComponentBase newComponent()
+        {
+            var component = new VRMModel();
+            component.initialize();
+            return component;
         }
 
-        public override ComponentBase newComponent(){
-            var c = new VRMModel();
-            c.initialize();
-            return c;
-        }
-
-        public override void Parse(string node){
-            ParseUtil.parseAttribute(node, ref attrDic);
-        }
-
-        public override void Construct(EntityBase e){
-            string objid = attrDic.TryGetValue("obj", out objid) ? objid : "";
-
-            if(e.rootDocument.assetItems.ContainsKey(objid.Replace("#",""))){
-                byte[] data = e.rootDocument.assetItems[objid.Replace("#","")];
-                var context = new VRMImporterContext();
-                context.ParseGlb(data);
-                var meta = context.ReadMeta(false);
-                context.Load();
-                var root = context.Root;
-                root.transform.SetParent(e.gameObject.transform, false);
-                context.ShowMeshes();
-            }
+        protected override async UniTask<GameObject> ImportModel(GltfData data, CancellationToken token)
+        {
+            var instance = await Vrm10.LoadGltfDataAsync(data, canLoadVrm0X: true, ct: token);
+            return instance != null ? instance.gameObject : null;
         }
     }
 }

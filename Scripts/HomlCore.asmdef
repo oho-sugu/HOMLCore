@@ -1,11 +1,12 @@
 {
     "name": "HomlCore",
+    "rootNamespace": "",
     "references": [
-        "MoonSharp",
         "Unity.TextMeshPro",
         "UniTask",
-        "VRM",
-        "UniGLTF"
+        "VRM10",
+        "UniGLTF",
+        "UniGLTF.Utils"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

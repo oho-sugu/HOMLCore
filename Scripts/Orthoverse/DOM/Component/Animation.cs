@@ -46,15 +46,15 @@ namespace Orthoverse.DOM.Component
             string loopStr = attrDic.TryGetValue("loop", out loopStr) ? loopStr : "";
             string easingStr = attrDic.TryGetValue("easing", out easingStr) ? easingStr : "linear";
 
-            float duration = (float.TryParse(durStr, out duration) ? duration : 1000f) / 1000f;
-            float delay = (float.TryParse(delayStr, out delay) ? delay : 0f) / 1000f;
+            float duration = (ParseUtil.TryParseNumber(durStr, out duration) ? duration : 1000f) / 1000f;
+            float delay = (ParseUtil.TryParseNumber(delayStr, out delay) ? delay : 0f) / 1000f;
 
             var anim = e.gameObject.AddComponent<AnimatorScalar>();
             anim.delay = delay;
             anim.dur = duration;
 
             float from;
-            if (float.TryParse(fromStr, out from))
+            if (ParseUtil.TryParseNumber(fromStr, out from))
             {
                 anim.from = from;
                 anim.setStart = false;
@@ -64,7 +64,7 @@ namespace Orthoverse.DOM.Component
                 anim.setStart = true;
             }
 
-            anim.to = float.TryParse(toStr, out anim.to) ? anim.to : 0f;
+            anim.to = ParseUtil.TryParseNumber(toStr, out anim.to) ? anim.to : 0f;
 
             if (loopStr == "true")
             {

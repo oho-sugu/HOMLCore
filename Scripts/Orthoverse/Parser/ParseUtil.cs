@@ -1,5 +1,5 @@
 using UnityEngine;
-using System.Collections;
+using System.Globalization;
 using System.Collections.Generic;
 using System;
 
@@ -7,31 +7,37 @@ namespace Orthoverse
 {
     public static class ParseUtil
     {
-        private static char[] separatorsSpacce = new char[] {' '};
         private static char[] separatorsColon = new char[] {':'};
         private static char[] separatorsSemiColon = new char[] {';'};
 
-        public static Vector3 parseVec3(string text){
-            var vals = text.Trim().Split(separatorsSpacce);
-            
-            // TODO 0: zero 1: x 0 0 2: x x 0
-            // length not 3 then return default value
-            if(vals.Length != 3) return Vector3.zero;
+        internal static bool TryParseNumber(string text, out float value) =>
+            float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value) &&
+            float.IsFinite(value);
 
-            var retVec = new Vector3(float.Parse(vals[0]),float.Parse(vals[1]),float.Parse(vals[2]));
-            return retVec;
+        internal static float ParseNumber(string text)
+        {
+            if (TryParseNumber(text, out var value))
+                return value;
+
+            throw new FormatException($"Invalid HOML number '{text}'.");
         }
 
-        public static Vector2 parseVec2(string text){
-            var vals = text.Trim().Split(separatorsSpacce);
-            
-            // TODO 0: zero 1: x 0 0 2: x x 0
-            // length not 3 then return default value
-            if(vals.Length != 2) return Vector2.zero;
-
-            var retVec = new Vector2(float.Parse(vals[0]),float.Parse(vals[1]));
-            return retVec;
+        public static Vector3 parseVec3(string text)
+        {
+            var values = text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+            return values.Length == 3
+                ? new Vector3(ParseNumber(values[0]), ParseNumber(values[1]), ParseNumber(values[2]))
+                : Vector3.zero;
         }
+
+        public static Vector2 parseVec2(string text)
+        {
+            var values = text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+            return values.Length == 2
+                ? new Vector2(ParseNumber(values[0]), ParseNumber(values[1]))
+                : Vector2.zero;
+        }
+
 
         private static Dictionary<string, UnityEngine.Color> colorDic;
         private static UnityEngine.Color defaultColor = UnityEngine.Color.gray;

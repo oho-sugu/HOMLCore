@@ -1,8 +1,6 @@
-﻿using System.Collections;
+using System.Threading;
 using System.Collections.Generic;
 using UnityEngine;
-using HtmlAgilityPack;
-using System.Runtime.CompilerServices;
 using System;
 
 using Orthoverse.DOM;
@@ -11,7 +9,6 @@ using Orthoverse.DOM.Entity;
 
 using Cysharp.Threading.Tasks;
 
-using UnityEngine.Networking;
 
 namespace Orthoverse
 {
@@ -29,130 +26,186 @@ namespace Orthoverse
             EntityFactory.init();
         }
 
-        async UniTask<Texture2D> downloadTexture(Uri uri){
-            var uwr = UnityWebRequestTexture.GetTexture(uri);
+        private static async UniTask<Texture2D> LoadTexture(Document document, Uri uri, CancellationToken token)
+        {
+            var address = uri.AbsoluteUri;
+            if (document.TexturesByUri.TryGetValue(address, out var existing))
+                return existing;
 
-            try {
-                await uwr.SendWebRequest();
-            } catch(UnityWebRequestException e){
-                Debug.Log(e);
-                Debug.Log(e.ResponseCode);
+            try
+            {
+                var texture = await document.Resources.ReadTexture(uri, token);
+                document.TexturesByUri.Add(address, texture);
+                return texture;
             }
-
-            if(uwr.isNetworkError || uwr.isHttpError){
-                Debug.Log(uwr.error);
+            catch (UnityWebRequestException error)
+            {
+                Debug.LogException(error);
                 return null;
-            } else {
-                return DownloadHandlerTexture.GetContent(uwr);
             }
         }
 
-        async UniTask<byte[]> downloadData(Uri uri){
-            var uwr = UnityWebRequest.Get(uri);
-
-            try {
-                await uwr.SendWebRequest();
-            } catch(UnityWebRequestException e){
-                Debug.Log(e);
-                Debug.Log(e.ResponseCode);
+        private async UniTask<byte[]> downloadData(HomlResourceAccess resources, Uri uri, CancellationToken token)
+        {
+            try
+            {
+                return await resources.ReadBytes(uri, HomlResourceKind.Asset, token);
             }
-
-            if(uwr.isNetworkError || uwr.isHttpError){
-                Debug.Log(uwr.error);
+            catch (UnityWebRequestException error)
+            {
+                Debug.LogException(error);
                 return null;
-            } else {
-                return uwr.downloadHandler.data;
             }
         }
-    
-        //[MethodImpl(MethodImplOptions.Synchronized)]
-        public async UniTask<Document> parse(Uri uri, string homl){
-            var htmldoc = new HtmlAgilityPack.HtmlDocument();
-            htmldoc.LoadHtml(homl);
 
-            var docGO = new GameObject();
-            var doc = docGO.AddComponent<Document>() as Document;
+        public UniTask<Document> parse(Uri uri, string homl, CancellationToken token = default) =>
+            Parse(uri, homl, null, null, new HomlResourceAccess(uri, null), token);
+
+        internal async UniTask<Document> Parse(Uri uri, string homl, UnityEngine.Material standardTemplate,
+            UnityEngine.Material flatTemplate, HomlResourceAccess resources, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            var markup = HomlMarkup.Parse(homl);
+            var root = new GameObject();
+            root.SetActive(false);
+            var doc = root.AddComponent<Document>();
             doc.uri = uri;
+            doc.StandardMaterialTemplate = standardTemplate;
+            doc.FlatMaterialTemplate = flatTemplate;
+            doc.Resources = resources;
 
-            var assets = htmldoc.DocumentNode.SelectNodes(@"//a-assets/*");
-            if(assets != null){
-                foreach(HtmlNode n in assets){
-                    string id;
-                    switch(n.Name){
-                        case "img":
-                            id = n.GetAttributeValue("id","");
-                            if(id != ""){
-                                if(!doc.textures.ContainsKey(id)){
-                                    string src = n.GetAttributeValue("src","");
-                                    if(src!=""){
-                                        var srcuri = ParseUtil.absoluteUri(doc.uri, src);
-                                        if(srcuri != null) {
-                                            var tex = await downloadTexture(srcuri);
-                                            if(tex != null) { doc.textures.Add(id, tex); }
-                                        }
-                                    }
-                                } else {
-                                    Debug.Log("Duplicate key for textures");
-                                }
-                            }
-                            break;
-                        case "a-asset-item":
-                            id = n.GetAttributeValue("id","");
-                            if(id != ""){
-                                if(!doc.assetItems.ContainsKey(id)){
-                                    string src = n.GetAttributeValue("src","");
-                                    if(src!=""){
-                                        var srcuri = ParseUtil.absoluteUri(doc.uri, src);
-                                        if(srcuri != null) {
-                                            var data = await downloadData(srcuri);
-                                            if(data != null) { doc.assetItems.Add(id, data); }
-                                        }
-                                    }
-                                } else {
-                                    Debug.Log("Duplicate key for asset-item");
-                                }
-                            }
-                            break;
-                        default:
-                            break;
-                    }
-                }
+            try
+            {
+                await PopulateDocument(markup, doc, token);
+                return doc;
             }
-            var scripts = htmldoc.DocumentNode.SelectNodes(@"//script");
-            if(scripts != null){
-                foreach(HtmlNode n in scripts){
-                    if(n.GetAttributeValue("type","") == "text/lua"){
-                        doc.addScript(n.InnerText);
-                    }
-                }
+            catch
+            {
+                doc.Dispose();
+                throw;
             }
-
-            doc.init(parseRecurse(htmldoc.DocumentNode.ChildNodes, doc),homl);
-
-            return doc;
         }
 
-        private EntityBase[] parseRecurse(HtmlNodeCollection nodes, Document doc){
+        private async UniTask PopulateDocument(
+            HomlMarkup markup, Document doc, CancellationToken token)
+        {
+            var scripts = new string[markup.JavaScript.Count];
+            Dictionary<string, string> externalScripts = null;
+            for (var i = 0; i < scripts.Length; i++)
+            {
+                var script = markup.JavaScript[i];
+                if (script.Source == null)
+                {
+                    scripts[i] = script.Text;
+                    continue;
+                }
+
+                if (script.Source.Length == 0 || !Uri.TryCreate(doc.uri, script.Source, out var uri))
+                    throw new FormatException("The external JavaScript source URI is invalid.");
+
+                externalScripts ??= new Dictionary<string, string>(StringComparer.Ordinal);
+                var address = uri.AbsoluteUri;
+                if (!externalScripts.TryGetValue(address, out var text))
+                {
+                    text = await doc.Resources.ReadJavaScript(uri, token);
+                    externalScripts.Add(address, text);
+                }
+                scripts[i] = text;
+            }
+            doc.SetJavaScriptSource(scripts);
+
+            Dictionary<string, byte[]> preloadedAssets = null;
+            foreach (var n in markup.Assets){
+                string id;
+                switch(n.Name){
+                    case "img":
+                        id = n.GetAttribute("id");
+                        if(id != ""){
+                            if(!doc.textures.ContainsKey(id)){
+                                string src = n.GetAttribute("src");
+                                if(src!=""){
+                                    var srcuri = ParseUtil.absoluteUri(doc.uri, src);
+                                    if(srcuri != null) {
+                                        var tex = await LoadTexture(doc, srcuri, token);
+                                        if(tex != null) { doc.textures.Add(id, tex); }
+                                    }
+                                }
+                            } else {
+                                Debug.Log("Duplicate key for textures");
+                            }
+                        }
+                        break;
+                    case "a-asset-item":
+                        id = n.GetAttribute("id");
+                        if (id.Length == 0)
+                            break;
+                        if (doc.AssetSourceUris.ContainsKey(id))
+                        {
+                            Debug.Log("Duplicate key for asset-item");
+                            break;
+                        }
+
+                        var sourceAttribute = n.GetAttribute("src");
+                        if (sourceAttribute.Length == 0)
+                            break;
+                        var assetUri = ParseUtil.absoluteUri(doc.uri, sourceAttribute);
+                        if (assetUri == null)
+                            break;
+
+                        if (!string.Equals(n.GetAttribute("preload"), "false", StringComparison.OrdinalIgnoreCase))
+                        {
+                            preloadedAssets ??= new Dictionary<string, byte[]>(StringComparer.Ordinal);
+                            var address = assetUri.AbsoluteUri;
+                            if (!preloadedAssets.TryGetValue(address, out var data))
+                            {
+                                data = await downloadData(doc.Resources, assetUri, token);
+                                if (data == null)
+                                    break;
+                                preloadedAssets.Add(address, data);
+                            }
+                            doc.assetItems.Add(id, data);
+                        }
+                        doc.AssetSourceUris.Add(id, assetUri);
+                        break;
+                    default:
+                        break;
+                }
+            }
+            foreach (var imageSource in markup.ImageSources)
+            {
+                if (Uri.TryCreate(doc.uri, imageSource, out var uri))
+                    await LoadTexture(doc, uri, token);
+            }
+
+            token.ThrowIfCancellationRequested();
+            parseRecurse(markup.Roots, doc, doc.transform);
+            doc.Initialize();
+        }
+
+        private EntityBase[] parseRecurse(IReadOnlyList<HomlElement> nodes, Document doc, Transform parent){
             List<EntityBase> entities = new List<EntityBase>();
-            foreach(HtmlNode node in nodes){
+            foreach(var node in nodes){
                 System.Type entityType;
                 if((entityType = EntityTemplate.getEntity(node.Name)) != null){
                     GameObject g = new GameObject();
+                    g.transform.SetParent(parent, false);
                     g.layer = DocumentManager.ElementLayer;
                     EntityBase entity;
                     entity = g.AddComponent(entityType) as EntityBase;
                     entity.initialize();
-                    entity.ParseAttributes(node);
+                    entity.ParseAttributes(node.Attributes);
                     entity.Construct(doc);
+                    if (string.Equals(node.GetAttribute("visible").Trim(), "false", StringComparison.OrdinalIgnoreCase))
+                        g.SetActive(false);
 
-                    var childs = parseRecurse(node.ChildNodes, doc);
+                    var childs = parseRecurse(node.Children, doc, g.transform);
                     foreach(EntityBase child in childs){
-                        child.gameObject.transform.SetParent(entity.gameObject.transform,false);
                         entity.addChild(child);
                     }
 
-                    if(node.Id != null && node.Id != ""){
-                        doc.addIDList(node.Id, entity);
+                    var id = node.GetAttribute("id");
+                    if(id != ""){
+                        doc.addIDList(id, entity);
                     }
                     entities.Add(entity);
                 } else {
@@ -163,11 +216,11 @@ namespace Orthoverse
                     } else if(node.Name == "head") {
                         // Do something for head tag
                     } else if(node.Name == "title") {
-                        if(node.InnerHtml != null || node.InnerHtml.Length > 0){
-                            doc.title = node.InnerHtml;
+                        if(node.Title.Length > 0){
+                            doc.title = node.Title;
                         }
                     } else if(node.Name == "body") {
-                        var boundsAttr = node.GetAttributeValue("bounds","");
+                        var boundsAttr = node.GetAttribute("bounds");
                         if(boundsAttr != ""){
                             Dictionary<string,string> attrdic = new Dictionary<string, string>();
                             ParseUtil.parseAttribute(boundsAttr, ref attrdic);
@@ -182,11 +235,10 @@ namespace Orthoverse
                     } else {
                         //Debug.Log(node.Name + " Not found. Do you register EntityFactory?");
                     }
-                    entities.AddRange(parseRecurse(node.ChildNodes, doc));
+                    entities.AddRange(parseRecurse(node.Children, doc, parent));
                 }
             }
             return entities.ToArray();
         }
     }
 }
-  

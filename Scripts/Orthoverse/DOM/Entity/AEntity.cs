@@ -4,11 +4,9 @@ using UnityEngine;
 
 using Orthoverse.DOM.Component;
 
-using MoonSharp.Interpreter;
 
 namespace Orthoverse.DOM.Entity
 {
-    [MoonSharpUserData]
     public class AEntity : EntityBase
     {
         private static Dictionary<string, ComponentAttribute> _attrAlias;

@@ -6,7 +6,7 @@ namespace Orthoverse.DOM.Component
 {
     public class CylinderGeometry
     {
-        public static void getVertices(ref UnityEngine.Mesh mesh, float height, bool openEnded, float radiusBottom, float radiusTop, int segmentsRadial, int segmentsHeight, float thetaStart, float thetaLength){
+        public static void getVertices(ref UnityEngine.Mesh mesh, float height, bool openEnded, float radiusBottom, float radiusTop, int segmentsRadial, int segmentsHeight, float thetaStart, float thetaLength, bool doubleSided = false){
             var vertices = new List<Vector3>();
             var indices = new List<int>();
             var normals = new List<Vector3>();
@@ -117,6 +117,21 @@ namespace Orthoverse.DOM.Component
                             indices.Add(c);
                         }
                     }
+                }
+            }
+            if (doubleSided)
+            {
+                var vertexCount = vertices.Count;
+                var indexCount = indices.Count;
+                vertices.AddRange(vertices);
+                uvs.AddRange(uvs);
+                for (int i = 0; i < vertexCount; i++)
+                    normals.Add(-normals[i]);
+                for (int i = 0; i < indexCount; i += 3)
+                {
+                    indices.Add(vertexCount + indices[i]);
+                    indices.Add(vertexCount + indices[i + 2]);
+                    indices.Add(vertexCount + indices[i + 1]);
                 }
             }
             mesh.vertices = vertices.ToArray();

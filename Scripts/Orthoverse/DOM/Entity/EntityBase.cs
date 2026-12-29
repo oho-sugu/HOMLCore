@@ -1,10 +1,8 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using HtmlAgilityPack;
 using System.Text.RegularExpressions;
 
-using MoonSharp.Interpreter;
 
 using Orthoverse.DOM.Entity;
 using Orthoverse.DOM.Component;
@@ -16,7 +14,6 @@ namespace Orthoverse.DOM.Entity
     public delegate void OnOut();
     public delegate void OnStart(EntityBase e);
 
-    [MoonSharpUserData]
     public class EntityBase : MonoBehaviour
     {
         protected Dictionary<string,ComponentAttribute> attrAlias;
@@ -24,42 +21,43 @@ namespace Orthoverse.DOM.Entity
         protected List<EntityBase> children = new List<EntityBase>();
 
         public Document rootDocument;
+        internal string DocumentId { get; set; }
+        internal Link SelectionLink { get; set; }
 
         public OnClick event_click;
         public OnOver event_over;
         public OnOut event_out;
         public OnStart event_start;
 
-        public void ParseAttributes(HtmlNode node){
-            var attrs = node.GetAttributes();
-            foreach(var attr in attrs){
-                if(attrAlias.ContainsKey(attr.Name)){
-                    if(components.ContainsKey(attrAlias[attr.Name].component)){
-                        components[attrAlias[attr.Name].component].addAttribute(attrAlias[attr.Name].property, attr.Value);
+        public void ParseAttributes(IReadOnlyList<KeyValuePair<string, string>> attributes){
+            foreach(var attr in attributes){
+                if(attrAlias.ContainsKey(attr.Key)){
+                    if(components.ContainsKey(attrAlias[attr.Key].component)){
+                        components[attrAlias[attr.Key].component].addAttribute(attrAlias[attr.Key].property, attr.Value);
                     } else {
-                        var c = ComponentTemplate.getComponent(attrAlias[attr.Name].component);
+                        var c = ComponentTemplate.getComponent(attrAlias[attr.Key].component);
                         if(c != null){
-                            c.addAttribute(attrAlias[attr.Name].property, attr.Value);
+                            c.addAttribute(attrAlias[attr.Key].property, attr.Value);
                             components.Add(c.getName(), c);
                         }
                     }
                 } else {
-                    if(components.ContainsKey(attr.Name)){
-                        components[attr.Name].Parse(attr.Value);
+                    if(components.ContainsKey(attr.Key)){
+                        components[attr.Key].Parse(attr.Value);
                     } else {
                         string attrName;
-                        if(attr.Name.Contains("__")){
-                            int locUS = attr.Name.IndexOf("__");
-                            attrName = attr.Name.Substring(0,locUS);
+                        if(attr.Key.Contains("__")){
+                            int locUS = attr.Key.IndexOf("__");
+                            attrName = attr.Key.Substring(0,locUS);
                         } else {
-                            attrName = attr.Name;
+                            attrName = attr.Key;
                         }
                         var c = ComponentTemplate.getComponent(attrName);
                         if(c != null){
                             c.Parse(attr.Value);
-                            components.Add(attr.Name, c);
+                            components.Add(attr.Key, c);
                         } else {
-                            //Debug.Log(attr.Name + " Not found. Do you register Component Factory?");
+                            //Debug.Log(attr.Key + " Not found. Do you register Component Factory?");
                         }
                     }
                 }
@@ -73,9 +71,9 @@ namespace Orthoverse.DOM.Entity
         }
 
         protected void addComponentMapping(string componentName, string property){
-            var attrName = Regex.Replace(property, "([a-z])([A-Z])", "$1-$2");
+            var attrName = Regex.Replace(property, "([a-z])([A-Z])", "$1-$2").ToLowerInvariant();
             if(attrAlias.ContainsKey(attrName)){
-                attrName = componentName + "-" + property;
+                attrName = componentName + "-" + attrName;
             }
             attrAlias.Add(attrName, new ComponentAttribute(componentName,property));
         }
@@ -116,8 +114,22 @@ namespace Orthoverse.DOM.Entity
             children.Add(child);
         }
 
-        public void OnClickHandler(){
+        public void OnClickHandler() => Select();
+
+        internal bool Select()
+        {
+            if (!isActiveAndEnabled)
+                return true;
+            if (SelectionLink != null && rootDocument != null && rootDocument.dm != null)
+            {
+                var manager = rootDocument.dm;
+                var consumed = manager.NavigationPolicy != LinkPolicy.Standalone;
+                manager.SelectLink(this, SelectionLink.RawHref, SelectionLink.RawTarget);
+                if (consumed)
+                    return true;
+            }
             event_click?.Invoke();
+            return false;
         }
         public void OnOverHandler(){
             event_over?.Invoke();

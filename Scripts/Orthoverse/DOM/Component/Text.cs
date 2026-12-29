@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -33,21 +33,26 @@ namespace Orthoverse.DOM.Component
         public override void Construct(EntityBase e){
             string value;
             string textValue = attrDic.TryGetValue("value", out textValue) ? textValue : "Hello World";
-            width = attrDic.TryGetValue("width", out value) ? float.Parse(value) : 1f;
-            height = attrDic.TryGetValue("height", out value) ? float.Parse(value) : 1f;
-            float wrapCount = attrDic.TryGetValue("wrapCount", out value) ? float.Parse(value) : 40f;
+            width = attrDic.TryGetValue("width", out value) ? ParseUtil.ParseNumber(value) : 1f;
+            height = attrDic.TryGetValue("height", out value) ? ParseUtil.ParseNumber(value) : 1f;
+            float wrapCount = attrDic.TryGetValue("wrapCount", out value) ? ParseUtil.ParseNumber(value) : 40f;
             string stralign = attrDic.TryGetValue("align", out stralign) ? stralign : "left";
-            string strvalign = attrDic.TryGetValue("valign", out strvalign) ? strvalign : "top";
+            string strvalign = attrDic.TryGetValue("baseline", out var baseline) ? baseline :
+                attrDic.TryGetValue("valign", out var valign) ? valign : "top";
             string strcolor = attrDic.TryGetValue("color", out strcolor) ? strcolor : "#FFFFFF";
 
-            tmp = e.gameObject.AddComponent<TextMeshPro>();
-            tmp.text = textValue;
+            var label = new GameObject("Text", typeof(RectTransform));
+            label.layer = e.gameObject.layer;
+            label.transform.SetParent(e.transform, false);
+            tmp = label.AddComponent<TextMeshPro>();
+            tmp.text = HtmlAgilityPack.HtmlEntity.DeEntitize(textValue);
+            if (tmp.font == null && TMP_Settings.instance != null)
+                tmp.font = TMP_Settings.defaultFontAsset;
 
-            float textSize = tmp.font.faceInfo.lineHeight * width / wrapCount / magic;
-            tmp.fontSize = textSize;
+            float lineHeight = tmp.font != null ? tmp.font.faceInfo.lineHeight : 1;
+            tmp.fontSize = lineHeight * width / Mathf.Max(1, wrapCount) / magic;
 
-            var rect = parent.gameObject.GetComponent<RectTransform>();
-            rect.sizeDelta = new Vector2(width,height);
+            tmp.rectTransform.sizeDelta = new Vector2(width, height);
 
             int align = 0;
             switch(stralign){
@@ -99,6 +104,16 @@ namespace Orthoverse.DOM.Component
             tmp.alignment = (TextAlignmentOptions)align;
 
             tmp.color = ParseUtil.parseColor(strcolor);
+            e.event_start += RefreshLabelBounds;
+        }
+
+        private void RefreshLabelBounds(EntityBase entity)
+        {
+            if (tmp.font == null)
+                return;
+
+            tmp.ForceMeshUpdate();
+            entity.rootDocument.InvalidateBounds();
         }
     }
 }

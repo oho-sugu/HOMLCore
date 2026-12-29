@@ -68,6 +68,7 @@ namespace Orthoverse.DOM.Component
                     }
 
                     var mesh = new UnityEngine.Mesh();
+                    e.rootDocument.OwnRenderAsset(mesh);
                     mesh.vertices = vertices.ToArray();
                     mesh.normals = normals.ToArray();
                     mesh.uv = uvs.ToArray();
@@ -75,7 +76,7 @@ namespace Orthoverse.DOM.Component
                     mesh.RecalculateBounds();
 
                     var meshFilter = e.gameObject.AddComponent<MeshFilter>();
-                    meshFilter.mesh = mesh;
+                    meshFilter.sharedMesh = mesh;
 
                     var meshRenderer = e.gameObject.GetComponent<MeshRenderer>();
                     meshRenderer.shadowCastingMode = ShadowCastingMode.Off;
